@@ -297,8 +297,9 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;heigh
 let DATA = [];
 let ALL_NAMES = [];
 let _loaded = false;
-let athletePB = null; // loaded athlete's PB splits
-let athleteAllRecs = []; // all records for loaded athlete
+let athletePB = null; // loaded athlete's PB splits (current type)
+let athleteOtherPB = null; // PB for the other race type
+let athleteAllRecs = []; // all records for loaded athlete (current type)
 
 const DIST = {
   full: {s:3.8, b:180, r:42.195},
@@ -413,11 +414,29 @@ function loadAthlete() {
   if (!name || !_loaded) return;
 
   const type = getRaceType();
+  const otherType = type === 'full' ? '70.3' : 'full';
   const recs = DATA.filter(r => r.name===name && r.type===type && !r.dnf && r.total);
+  const otherRecs = DATA.filter(r => r.name===name && r.type===otherType && !r.dnf && r.total);
+
+  // Find other type PB
+  athleteOtherPB = null;
+  if (otherRecs.length) {
+    const otherSorted = otherRecs.map(r => ({
+      swim: toSec(r.swim)||0, t1: toSec(r.t1)||0, bike: toSec(r.bike)||0,
+      t2: toSec(r.t2)||0, run: toSec(r.run)||0, total: toSec(r.total)||0,
+      race: r.race, date: r.date, type: r.type
+    })).sort((a,b) => a.total - b.total);
+    athleteOtherPB = otherSorted[0];
+  }
+
   if (!recs.length) {
     document.getElementById('loadedInfo').style.display='block';
-    document.getElementById('loadedInfo').textContent = `"${name}"의 ${type==='full'?'FULL':'70.3'} 완주 기록이 없습니다.`;
     document.getElementById('loadedInfo').style.color = 'var(--danger)';
+    let msg = `"${name}"의 ${type==='full'?'FULL':'70.3'} 완주 기록이 없습니다.`;
+    if (athleteOtherPB) {
+      msg += ` <span style="color:var(--muted)">(${otherType==='full'?'FULL':'70.3'} PB: ${fmtSec(athleteOtherPB.total)})</span>`;
+    }
+    document.getElementById('loadedInfo').innerHTML = msg;
     athletePB = null;
     athleteAllRecs = [];
     return;
@@ -453,9 +472,49 @@ function loadAthlete() {
   // Set sliders to PB
   setSegValues(athletePB.swim, athletePB.t1, athletePB.bike, athletePB.t2, athletePB.run);
 
-  document.getElementById('loadedInfo').style.display='block';
-  document.getElementById('loadedInfo').style.color = 'var(--success)';
-  document.getElementById('loadedInfo').innerHTML = `<b>${escapeHtml(pb.name)}</b>의 PB 기록을 불러왔습니다 — ${escapeHtml(pb.total)} (${escapeHtml(pb.race)})`;
+  // Build loaded info with both PBs
+  const infoEl = document.getElementById('loadedInfo');
+  infoEl.style.display='block';
+  infoEl.style.color = 'var(--success)';
+
+  const typeLabel = type==='full' ? 'FULL' : '70.3';
+  const otherLabel = otherType==='full' ? 'FULL' : '70.3';
+  const pbYear = pb.date ? pb.date.substring(0,4) : '';
+  const pbRaceName = pb.race.replace(/IRONMAN\s*/i,'').replace(/Goseong/,'고성').replace(/Gurye Korea/,'구례');
+
+  let infoHtml = `<div style="padding:10px 14px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);margin-bottom:12px">
+    <div style="font-size:13px;font-weight:700;margin-bottom:8px">${escapeHtml(pb.name)}</div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap">
+      <div style="flex:1;min-width:140px;padding:8px 12px;border-radius:8px;background:${type==='full'?'var(--iron)':'var(--accent)'};color:#fff">
+        <div style="font-size:10px;font-weight:600;opacity:0.8">${typeLabel} PB</div>
+        <div style="font-size:18px;font-weight:800;margin-top:2px">${fmtSec(athletePB.total)}</div>
+        <div style="font-size:10px;opacity:0.7">${pbYear} ${pbRaceName}</div>
+      </div>`;
+
+  if (athleteOtherPB) {
+    const otherYear = athleteOtherPB.date ? athleteOtherPB.date.substring(0,4) : '';
+    const otherRaceName = athleteOtherPB.race.replace(/IRONMAN\s*/i,'').replace(/Goseong/,'고성').replace(/Gurye Korea/,'구례');
+    infoHtml += `
+      <div style="flex:1;min-width:140px;padding:8px 12px;border-radius:8px;background:var(--bg);border:1px solid var(--border)">
+        <div style="font-size:10px;font-weight:600;color:var(--muted)">${otherLabel} PB</div>
+        <div style="font-size:18px;font-weight:800;color:var(--text);margin-top:2px">${fmtSec(athleteOtherPB.total)}</div>
+        <div style="font-size:10px;color:var(--subtle)">${otherYear} ${otherRaceName}</div>
+      </div>`;
+  } else {
+    infoHtml += `
+      <div style="flex:1;min-width:140px;padding:8px 12px;border-radius:8px;background:var(--bg);border:1px dashed var(--border)">
+        <div style="font-size:10px;font-weight:600;color:var(--subtle)">${otherLabel} PB</div>
+        <div style="font-size:14px;color:var(--subtle);margin-top:4px">기록 없음</div>
+      </div>`;
+  }
+
+  infoHtml += `</div>
+    <div style="font-size:11px;color:var(--muted);margin-top:6px">
+      ${typeLabel} ${athleteAllRecs.length}회 출전${athleteOtherPB ? ` · ${otherLabel} ${otherRecs.length}회 출전` : ''} · 슬라이더에 ${typeLabel} PB 기록이 적용됨
+    </div>
+  </div>`;
+
+  infoEl.innerHTML = infoHtml;
 
   updateAll();
 }
@@ -464,6 +523,7 @@ function onRaceTypeChange() {
   buildPresets();
   setupSliderRanges();
   athletePB = null;
+  athleteOtherPB = null;
   athleteAllRecs = [];
   document.getElementById('loadedInfo').style.display='none';
   // Set default values
