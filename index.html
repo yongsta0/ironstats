@@ -366,12 +366,15 @@
     <div class="sub">대회를 선택하고 전체 결과를 확인하세요 · 배번 또는 이름으로 검색</div>
   </div>
 
-  <div class="controls" style="grid-template-columns:1fr 1fr 1fr">
+  <div class="controls" style="grid-template-columns:1fr 1fr 1fr 1fr">
     <select id="raceSelect" onchange="raceRender()">
       <option value="">대회를 선택하세요</option>
     </select>
     <select id="raceAgFilter" onchange="raceRender()">
       <option value="">전체 에이지그룹</option>
+    </select>
+    <select id="raceCountryFilter" onchange="raceRender()">
+      <option value="">전체 국적</option>
     </select>
     <input id="raceSearch" type="text" placeholder="배번 또는 이름 검색..." oninput="raceRender()" autocomplete="off">
   </div>
@@ -1192,17 +1195,29 @@ async function initRace() {
   document.getElementById('raceAgFilter').innerHTML =
     '<option value="">전체 에이지그룹</option>' + ags.map(a=>`<option value="${a}">${a}</option>`).join('');
 
+  // Build country filter (sorted by count)
+  const countryCounts = {};
+  DATA.forEach(r => {
+    const cn = r.country_name || r.country;
+    if (cn) countryCounts[cn] = (countryCounts[cn]||0) + 1;
+  });
+  const countryList = Object.entries(countryCounts).sort((a,b) => b[1]-a[1]);
+  document.getElementById('raceCountryFilter').innerHTML =
+    '<option value="">전체 국적</option>' +
+    countryList.map(([c,n]) => `<option value="${escapeHtml(c)}">${escapeHtml(c)} (${n})</option>`).join('');
+
   _raceInitialized = true;
 }
 
 function raceRender() {
   const raceName = document.getElementById('raceSelect').value;
   const agF = document.getElementById('raceAgFilter').value;
+  const countryF = document.getElementById('raceCountryFilter').value;
   const search = document.getElementById('raceSearch').value.trim();
   const summaryDiv = document.getElementById('raceSummary');
   const tableDiv = document.getElementById('raceTable');
 
-  if (!raceName && !search) {
+  if (!raceName && !search && !countryF) {
     summaryDiv.innerHTML = '';
     tableDiv.innerHTML = '<div class="empty">대회를 선택하거나 배번/이름을 검색하세요.</div>';
     return;
@@ -1211,6 +1226,7 @@ function raceRender() {
   let results = DATA;
   if (raceName) results = results.filter(r => r.race === raceName);
   if (agF) results = results.filter(r => r.age_group === agF);
+  if (countryF) results = results.filter(r => (r.country_name||r.country) === countryF);
 
   if (search) {
     const sq = search.toLowerCase();
