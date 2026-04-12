@@ -1,0 +1,4 @@
+*.json
+!data.min.json
+!names.json
+*_raw.json

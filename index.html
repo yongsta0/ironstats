@@ -1,0 +1,394 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1a1a2e">
+<title>IRON·STATS — 아이언맨 기록 분석</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="preload" href="names.json" as="fetch" crossorigin>
+<style>
+  :root {
+    --bg:#f5f5f0;--surface:#fff;--border:#e5e5e0;--border-soft:#f0f0eb;
+    --text:#1a1a1a;--muted:#6b6b6b;--subtle:#a0a0a0;
+    --accent:#c41e3a;--accent-soft:#fdf2f4;--accent-hover:#a01830;
+    --iron:#1a1a2e;--iron-soft:#eeeef5;
+    --gold:#d4a017;--silver:#8a8a8a;--bronze:#b87333;
+    --success:#1f6b3a;--warning:#b7790e;--danger:#a8362a;
+    --radius:10px;--radius-lg:14px;
+    font-family:'Inter',-apple-system,system-ui,sans-serif;
+  }
+  *{box-sizing:border-box;min-width:0}
+  html,body{background:var(--bg);overflow-x:hidden}
+  body{max-width:1100px;margin:0 auto;padding:40px 24px 80px;color:var(--text);font-size:14px;line-height:1.5}
+  a{color:var(--accent);text-decoration:none;font-weight:500}
+  a:hover{text-decoration:underline}
+
+  .brand{display:flex;align-items:baseline;gap:10px;margin-bottom:4px}
+  .brand .logo{font-size:22px;font-weight:800;letter-spacing:-0.03em;color:var(--iron);text-decoration:none}
+  .brand .logo .dot{color:var(--accent)}
+  .brand .tag{font-size:11px;color:var(--muted);font-weight:500;letter-spacing:0.08em;text-transform:uppercase}
+
+  .hero{text-align:center;padding:30px 0 20px}
+  .hero h1{font-size:32px;font-weight:800;letter-spacing:-0.03em;color:var(--iron);margin:0}
+  .hero h1 .red{color:var(--accent)}
+  .hero .sub{color:var(--muted);font-size:13px;margin-top:6px}
+
+  .controls{display:grid;grid-template-columns:2fr 1fr 1fr;gap:10px;margin-bottom:12px}
+  @media(max-width:640px){.controls{grid-template-columns:1fr}}
+  .ac-wrap{position:relative}
+  .ac-dropdown{display:none;position:absolute;top:100%;left:0;right:0;z-index:100;background:var(--surface);border:1px solid var(--border);border-top:none;border-radius:0 0 var(--radius) var(--radius);box-shadow:0 4px 12px rgba(0,0,0,.1);max-height:220px;overflow-y:auto}
+  .ac-dropdown.open{display:block}
+  .ac-item{padding:10px 14px;font-size:13px;cursor:pointer;border-bottom:1px solid var(--border-soft)}
+  .ac-item:last-child{border-bottom:none}
+  .ac-item:hover{background:var(--accent-soft)}
+  input,select{font-family:inherit;font-size:14px;padding:11px 14px;border:1px solid var(--border);border-radius:var(--radius);width:100%;background:var(--surface);color:var(--text);outline:none;transition:border-color .15s}
+  input::placeholder{color:var(--subtle)}
+  input:focus,select:focus{border-color:var(--accent)}
+  @media(max-width:640px){input,select{font-size:16px}}
+
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);padding:22px 24px;margin-bottom:14px}
+  h2{font-size:13px;font-weight:600;margin:0 0 14px;color:var(--text);text-transform:uppercase;letter-spacing:0.06em}
+
+  .stat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:14px 0}
+  .stat-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px}
+  .stat-label{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:0.08em;font-weight:600}
+  .stat-value{font-size:20px;font-weight:700;margin-top:4px;font-variant-numeric:tabular-nums}
+  .stat-sub{font-size:11px;color:var(--subtle);margin-top:2px}
+
+  .flag{display:inline-block;width:18px;height:13px;border-radius:2px;vertical-align:middle;margin-right:4px;background:#ddd;object-fit:cover}
+  .ag-chip{display:inline-block;font-size:10px;padding:2px 8px;border-radius:10px;font-weight:600;margin-left:4px}
+  .ag-chip.m{background:var(--iron-soft);color:var(--iron)}
+  .ag-chip.f{background:var(--accent-soft);color:var(--accent)}
+  .type-chip{display:inline-block;font-size:10px;padding:2px 8px;border-radius:10px;font-weight:700;margin-right:4px}
+  .type-chip.full{background:#1a1a2e;color:#fff}
+  .type-chip.half{background:var(--accent);color:#fff}
+
+  .table-wrap{width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg)}
+  table{width:100%;border-collapse:collapse;font-size:12px}
+  th{background:var(--bg);color:var(--muted);font-size:10px;text-transform:uppercase;letter-spacing:0.06em;font-weight:600;padding:9px 12px;text-align:left;border-bottom:1px solid var(--border);white-space:nowrap}
+  td{padding:9px 12px;border-bottom:1px solid var(--border-soft);white-space:nowrap}
+  tr:last-child td{border-bottom:none}
+  tr:hover td{background:var(--accent-soft)}
+  td.r{text-align:right;font-variant-numeric:tabular-nums}
+  td.rank{font-weight:700;color:var(--iron);width:36px}
+  td.name a{color:var(--text);font-weight:600}
+  td.name a:hover{color:var(--accent)}
+  td.name .sub{display:block;font-size:10px;color:var(--subtle);font-weight:400}
+  .pace{display:block;font-size:10px;color:var(--subtle);margin-top:1px;white-space:nowrap}
+  .pb-star{color:var(--gold);font-size:11px;margin-left:3px;font-weight:700}
+  .medal{margin-right:2px}
+  tr.top3 td{background:#fffbe6}
+
+  .profile-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
+  @media(max-width:700px){.profile-grid{grid-template-columns:1fr}}
+  .pf-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);padding:18px 20px}
+  .pf-card h3{font-size:10px;margin:0 0 12px;color:var(--muted);text-transform:uppercase;letter-spacing:0.08em;font-weight:600}
+  .pf-card.full-width{grid-column:1/-1}
+
+  .compare-row{display:flex;justify-content:space-between;align-items:baseline;padding:7px 0;border-bottom:1px solid var(--border-soft);font-size:12px}
+  .compare-row:last-child{border-bottom:none}
+  .compare-row .label{color:var(--muted);font-weight:500}
+  .compare-row .val{font-weight:700;font-variant-numeric:tabular-nums}
+
+  .empty{color:var(--subtle);padding:40px 0;text-align:center}
+  @media(max-width:700px){body{padding:20px 14px 60px}.hero h1{font-size:24px}.card{padding:16px 18px}table{font-size:11px}th,td{padding:7px 8px}}
+</style>
+</head>
+<body>
+<div class="brand">
+  <a href="./" class="logo">IRON<span class="dot">·</span>STATS</a>
+  <div class="tag">아이언맨 기록 분석</div>
+</div>
+
+<div class="hero">
+  <h1>IRONMAN <span class="red">Korea</span></h1>
+  <div class="sub" id="datasub">구례 Full · 고성 70.3 — 선수 이름을 검색하세요</div>
+</div>
+
+<div class="controls">
+  <div class="ac-wrap">
+    <input id="q" type="text" placeholder="선수 이름 (예: Younghwan Oh)" autocomplete="off" autofocus>
+    <div id="qAc" class="ac-dropdown"></div>
+  </div>
+  <select id="raceFilter">
+    <option value="">전체 대회</option>
+    <option value="full">구례 Full</option>
+    <option value="70.3">고성 70.3</option>
+  </select>
+  <select id="agFilter">
+    <option value="">전체 에이지그룹</option>
+  </select>
+</div>
+
+<div id="profile"></div>
+<div id="stats"></div>
+<div id="result"></div>
+
+<script>
+let DATA = [];
+let ALL_NAMES = [];
+let _dataLoaded = false, _dataLoading = false;
+
+function toSec(s) {
+  if (!s || s==='-') return null;
+  const p = s.split(':').map(Number);
+  if (p.some(isNaN)) return null;
+  if (p.length===3) return p[0]*3600+p[1]*60+p[2];
+  if (p.length===2) return p[0]*60+p[1];
+  return null;
+}
+function fmtSec(s) {
+  if (s==null) return '-';
+  s=Math.round(s);
+  const h=Math.floor(s/3600),m=Math.floor((s%3600)/60),sec=s%60;
+  return String(h)+':'+String(m).padStart(2,'0')+':'+String(sec).padStart(2,'0');
+}
+function escapeHtml(s) { return String(s||'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
+
+function paceOf(sec, km, kind) {
+  if (!sec || !km || km<=0) return '';
+  if (kind==='swim') { const p=sec/(km*10); return `${Math.floor(p/60)}:${String(Math.round(p%60)).padStart(2,'0')}/100m`; }
+  if (kind==='bike') { return `${(km/(sec/3600)).toFixed(1)} km/h`; }
+  if (kind==='run')  { const p=sec/km; return `${Math.floor(p/60)}:${String(Math.round(p%60)).padStart(2,'0')}/km`; }
+  return '';
+}
+
+function flagUrl(iso2) {
+  if (!iso2) return '';
+  return `https://flagcdn.com/w40/${iso2.toLowerCase()}.png`;
+}
+
+async function expandCompact(compact) {
+  const {races,ags,countries,names:nms,r:rows} = compact;
+  const out = new Array(rows.length);
+  for (let i=0;i<rows.length;i++) {
+    const r=rows[i];
+    out[i] = {
+      race:races[r[0]], age_group:ags[r[1]], country:countries[r[2]], name:nms[r[3]],
+      rank_overall:r[4], gender:r[5], date:r[6],
+      swim:r[7], t1:r[8], bike:r[9], t2:r[10], run:r[11], total:r[12],
+      type:r[13], dnf:!!r[14], rank_ag:r[15], rank_gender:r[16], country_name:countries[r[17]],
+    };
+  }
+  return out;
+}
+
+async function ensureData() {
+  if (_dataLoaded) return true;
+  if (_dataLoading) return new Promise(r=>{const i=setInterval(()=>{if(_dataLoaded){clearInterval(i);r(true)}},100)});
+  _dataLoading=true;
+  document.getElementById('datasub').textContent='기록 로드 중…';
+  try {
+    const res = await fetch('data.min.json?ts='+Date.now());
+    DATA = await expandCompact(await res.json());
+    _dataLoaded=true;
+    document.getElementById('datasub').textContent=`${DATA.length.toLocaleString()}명 · 구례 Full + 고성 70.3`;
+    // AG 필터 빌드
+    const ags = [...new Set(DATA.filter(r=>!r.dnf).map(r=>r.age_group))].sort();
+    document.getElementById('agFilter').innerHTML =
+      '<option value="">전체 에이지그룹</option>' +
+      ags.map(a=>`<option value="${a}">${a}</option>`).join('');
+    return true;
+  } catch(e) {
+    document.getElementById('datasub').textContent='데이터를 불러올 수 없습니다.';
+    _dataLoading=false; return false;
+  }
+}
+
+// Autocomplete
+function setupAc(inputId, ddId) {
+  const input=document.getElementById(inputId), dd=document.getElementById(ddId);
+  input.addEventListener('input',()=>{
+    const q=input.value.trim();
+    if(q.length<1){dd.classList.remove('open');dd.innerHTML='';return}
+    const ql=q.toLowerCase();
+    const m=ALL_NAMES.filter(n=>n.toLowerCase().includes(ql)).slice(0,8);
+    if(!m.length||(m.length===1&&m[0].toLowerCase()===ql)){dd.classList.remove('open');return}
+    dd.innerHTML=m.map(n=>`<div class="ac-item" data-val="${escapeHtml(n)}">${escapeHtml(n)}</div>`).join('');
+    dd.classList.add('open');
+  });
+  dd.addEventListener('click',e=>{
+    const it=e.target.closest('.ac-item');if(!it)return;
+    input.value=it.dataset.val;dd.classList.remove('open');render();
+  });
+  input.addEventListener('blur',()=>setTimeout(()=>dd.classList.remove('open'),150));
+  input.addEventListener('keydown',e=>{
+    if(e.key==='Enter'){dd.classList.remove('open');render();e.preventDefault()}
+  });
+}
+
+async function render() {
+  const q = document.getElementById('q').value.trim();
+  const raceF = document.getElementById('raceFilter').value;
+  const agF = document.getElementById('agFilter').value;
+  const profileDiv = document.getElementById('profile');
+  const statsDiv = document.getElementById('stats');
+  const resDiv = document.getElementById('result');
+
+  if (!q) { profileDiv.innerHTML=''; statsDiv.innerHTML=''; resDiv.innerHTML=''; return; }
+  if (!_dataLoaded) { const ok=await ensureData(); if(!ok)return; }
+
+  let matches = DATA.filter(r => r.name === q);
+  if (!matches.length) {
+    // 부분 매칭
+    const ql = q.toLowerCase();
+    matches = DATA.filter(r => r.name.toLowerCase().includes(ql));
+  }
+  if (!matches.length) {
+    profileDiv.innerHTML=''; statsDiv.innerHTML='';
+    resDiv.innerHTML='<div class="empty">해당 선수의 기록이 없습니다.</div>';
+    return;
+  }
+
+  let filtered = matches;
+  if (raceF) filtered = filtered.filter(r => r.type === raceF);
+  if (agF) filtered = filtered.filter(r => r.age_group === agF);
+  const finishers = filtered.filter(r => !r.dnf && r.total);
+  finishers.sort((a,b) => (toSec(a.total)||Infinity) - (toSec(b.total)||Infinity));
+
+  // Profile info
+  const athlete = matches[0];
+  const allFinish = matches.filter(r => !r.dnf && r.total);
+  const bestTotal = allFinish.length ? Math.min(...allFinish.map(r=>toSec(r.total)).filter(v=>v)) : null;
+  const bestRec = allFinish.find(r => toSec(r.total) === bestTotal);
+
+  // Segment bests
+  const bestSwim = Math.min(...allFinish.map(r=>toSec(r.swim)).filter(v=>v!=null), Infinity);
+  const bestBike = Math.min(...allFinish.map(r=>toSec(r.bike)).filter(v=>v!=null), Infinity);
+  const bestRun  = Math.min(...allFinish.map(r=>toSec(r.run)).filter(v=>v!=null), Infinity);
+
+  // Distances for pace
+  const getDist = (r) => r.type==='full' ? {s:3.8,b:180,r:42.2} : {s:1.9,b:90,r:21.1};
+
+  // Strength: which segment ranks best (by AG rank)
+  let strengthHtml = '';
+  if (allFinish.length > 0) {
+    const r = bestRec;
+    const same = DATA.filter(x => x.race===r.race && x.age_group===r.age_group && !x.dnf && x.total);
+    if (same.length >= 3) {
+      const pct = (val, key) => {
+        const sorted = same.map(x=>toSec(x[key])).filter(v=>v!=null).sort((a,b)=>a-b);
+        const v = toSec(r[key]);
+        if (v==null || !sorted.length) return null;
+        let rank = sorted.findIndex(x=>x>=v); if(rank===-1) rank=sorted.length;
+        return ((rank+1)/sorted.length*100);
+      };
+      const segs = [
+        {k:'swim',n:'수영',p:pct(r,'swim')},
+        {k:'bike',n:'사이클',p:pct(r,'bike')},
+        {k:'run',n:'런',p:pct(r,'run')},
+      ].filter(s=>s.p!=null).sort((a,b)=>a.p-b.p);
+      if (segs.length >= 2) {
+        strengthHtml = `<div class="pf-card">
+          <h3>구간 강점 · ${escapeHtml(r.age_group)} 내 (${same.length}명)</h3>
+          ${segs.map(s=>`<div class="compare-row"><span class="label">${s.n}</span><span class="val">상위 ${s.p.toFixed(0)}%</span></div>`).join('')}
+        </div>`;
+      }
+    }
+  }
+
+  // Race comparison (Gurye vs Goseong)
+  let compareHtml = '';
+  const byType = {};
+  allFinish.forEach(r => { if (!byType[r.type] || toSec(r.total)<toSec(byType[r.type].total)) byType[r.type]=r; });
+  if (Object.keys(byType).length > 0) {
+    const rows = Object.entries(byType).map(([t,r]) => {
+      const d = getDist(r);
+      return `<div class="compare-row"><span class="label"><span class="type-chip ${t==='full'?'full':'half'}">${t==='full'?'FULL':'70.3'}</span>${escapeHtml(r.race)}</span><span class="val">${escapeHtml(r.total)}</span></div>`;
+    }).join('');
+    compareHtml = `<div class="pf-card">
+      <h3>대회별 베스트</h3>
+      ${rows}
+    </div>`;
+  }
+
+  profileDiv.innerHTML = `<div class="card">
+    <div style="display:flex;align-items:center;gap:12px;margin-bottom:14px">
+      ${athlete.country ? `<img class="flag" src="${flagUrl(athlete.country)}" alt="${escapeHtml(athlete.country)}">` : ''}
+      <div>
+        <div style="font-size:18px;font-weight:800;color:var(--iron)">${escapeHtml(athlete.name)}</div>
+        <div style="font-size:12px;color:var(--muted)">${escapeHtml(athlete.country_name||athlete.country)} · <span class="ag-chip ${athlete.gender==='M'?'m':'f'}">${escapeHtml(athlete.age_group)}</span></div>
+      </div>
+    </div>
+    <div class="profile-grid">
+      <div class="pf-card">
+        <h3>통산 기록</h3>
+        <div class="compare-row"><span class="label">출전</span><span class="val">${matches.length}회 (완주 ${allFinish.length})</span></div>
+        <div class="compare-row"><span class="label">베스트</span><span class="val">${fmtSec(bestTotal)}</span></div>
+        ${bestRec ? `<div class="compare-row"><span class="label">수영 베스트</span><span class="val">${fmtSec(bestSwim!==Infinity?bestSwim:null)}</span></div>
+        <div class="compare-row"><span class="label">사이클 베스트</span><span class="val">${fmtSec(bestBike!==Infinity?bestBike:null)}</span></div>
+        <div class="compare-row"><span class="label">런 베스트</span><span class="val">${fmtSec(bestRun!==Infinity?bestRun:null)}</span></div>` : ''}
+      </div>
+      ${strengthHtml}
+      ${compareHtml}
+    </div>
+  </div>`;
+
+  // Stats
+  if (finishers.length > 0) {
+    const tots = finishers.map(r=>toSec(r.total)).filter(v=>v);
+    const best = tots.length ? Math.min(...tots) : null;
+    const avg = tots.length ? tots.reduce((a,b)=>a+b,0)/tots.length : null;
+    statsDiv.innerHTML = `<div class="stat-grid">
+      <div class="stat-card"><div class="stat-label">필터 결과</div><div class="stat-value">${finishers.length}건</div></div>
+      <div class="stat-card"><div class="stat-label">베스트</div><div class="stat-value">${fmtSec(best)}</div></div>
+      <div class="stat-card"><div class="stat-label">평균</div><div class="stat-value">${fmtSec(avg)}</div></div>
+    </div>`;
+  } else { statsDiv.innerHTML = ''; }
+
+  // Records table
+  const MEDAL = {1:'🥇',2:'🥈',3:'🥉'};
+  const all = filtered.filter(r=>r.total||r.dnf);
+  all.sort((a,b) => {
+    if (a.dnf && !b.dnf) return 1;
+    if (!a.dnf && b.dnf) return -1;
+    return (toSec(a.total)||Infinity) - (toSec(b.total)||Infinity);
+  });
+
+  resDiv.innerHTML = `<div class="card"><h2>기록 상세</h2>
+    <div class="table-wrap"><table>
+      <thead><tr><th>대회</th><th>AG순위</th><th>수영</th><th>T1</th><th>사이클</th><th>T2</th><th>런</th><th>총기록</th></tr></thead>
+      <tbody>${all.map(r => {
+        const d = getDist(r);
+        const dnfLabel = r.dnf ? '<span style="color:var(--danger);font-weight:700">DNF</span>' : '';
+        const medal = MEDAL[r.rank_ag] || '';
+        const topCls = r.rank_ag && r.rank_ag <= 3 ? ' top3' : '';
+        const sw = toSec(r.swim), bk = toSec(r.bike), rn = toSec(r.run);
+        const isPbTot = toSec(r.total) === bestTotal && !r.dnf;
+        return `<tr class="${topCls}">
+          <td class="name"><span class="type-chip ${r.type==='full'?'full':'half'}">${r.type==='full'?'FULL':'70.3'}</span>
+            <span class="sub">${escapeHtml(r.race)} · ${escapeHtml(r.date)}</span></td>
+          <td class="rank">${r.dnf ? '' : medal}${r.rank_ag||'-'}/${DATA.filter(x=>x.race===r.race&&x.age_group===r.age_group&&!x.dnf).length}</td>
+          <td class="r">${escapeHtml(r.swim||'-')}<span class="pace">${paceOf(sw,d.s,'swim')}</span></td>
+          <td class="r">${escapeHtml(r.t1||'-')}</td>
+          <td class="r">${escapeHtml(r.bike||'-')}<span class="pace">${paceOf(bk,d.b,'bike')}</span></td>
+          <td class="r">${escapeHtml(r.t2||'-')}</td>
+          <td class="r">${escapeHtml(r.run||'-')}<span class="pace">${paceOf(rn,d.r,'run')}</span></td>
+          <td class="r"><b>${r.dnf ? dnfLabel : escapeHtml(r.total||'-')}</b>${isPbTot?'<span class="pb-star" title="개인 베스트">★</span>':''}</td>
+        </tr>`;
+      }).join('')}</tbody>
+    </table></div>
+  </div>`;
+}
+
+async function load() {
+  try {
+    ALL_NAMES = await (await fetch('names.json?ts='+Date.now())).json();
+  } catch(e){}
+  setupAc('q','qAc');
+  document.getElementById('raceFilter').addEventListener('change', render);
+  document.getElementById('agFilter').addEventListener('change', render);
+
+  const p = new URLSearchParams(location.search);
+  if (p.get('q')) {
+    document.getElementById('q').value = p.get('q');
+    render();
+  }
+}
+load();
+</script>
+</body>
+</html>
