@@ -121,6 +121,49 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;heigh
 .pb-arrow{font-size:24px;font-weight:800}
 .pb-diff{font-size:18px;font-weight:800;font-variant-numeric:tabular-nums}
 
+/* Personal Strategy */
+.ps-header{display:flex;align-items:center;gap:12px;margin-bottom:18px}
+.ps-badge{display:inline-flex;align-items:center;gap:6px;padding:6px 14px;border-radius:20px;font-size:12px;font-weight:700}
+.ps-badge.swimmer{background:#e3f2fd;color:#1565c0}
+.ps-badge.cyclist{background:#e8f5e9;color:#2e7d32}
+.ps-badge.runner{background:#fff3e0;color:#e65100}
+.ps-badge.balanced{background:#f3e5f5;color:#6a1b9a}
+.ps-badge.allrounder{background:var(--iron-soft);color:var(--iron)}
+
+.ps-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.ps-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);padding:18px 20px}
+.ps-card.full{grid-column:1/-1}
+.ps-card h3{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:var(--muted);margin:0 0 14px}
+
+.radar-wrap{display:flex;justify-content:center;align-items:center;padding:10px 0}
+
+.trend-table{width:100%;border-collapse:collapse;font-size:12px}
+.trend-table th{font-size:10px;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);font-weight:600;padding:6px 8px;text-align:left;border-bottom:1px solid var(--border)}
+.trend-table td{padding:7px 8px;border-bottom:1px solid var(--border-soft);font-variant-numeric:tabular-nums}
+.trend-table tr:last-child td{border-bottom:none}
+.trend-table .pb-row{background:#fffbe6;font-weight:700}
+.trend-delta{font-size:10px;font-weight:600;margin-left:4px}
+.trend-delta.up{color:var(--success)}
+.trend-delta.down{color:var(--danger)}
+
+.str-meter{height:8px;border-radius:4px;background:var(--border-soft);overflow:hidden;margin:4px 0}
+.str-fill{height:100%;border-radius:4px;transition:width .3s}
+
+.priority-item{display:flex;align-items:flex-start;gap:12px;padding:12px 0;border-bottom:1px solid var(--border-soft)}
+.priority-item:last-child{border-bottom:none}
+.priority-num{width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:800;flex-shrink:0}
+.priority-num.p1{background:var(--accent);color:#fff}
+.priority-num.p2{background:var(--iron);color:#fff}
+.priority-num.p3{background:var(--border);color:var(--text)}
+.priority-body h4{font-size:13px;font-weight:700;margin:0 0 3px;color:var(--text)}
+.priority-body p{font-size:12px;color:var(--muted);margin:0;line-height:1.5}
+
+.pacing-tip{display:flex;gap:10px;padding:10px 14px;border-radius:var(--radius);margin-bottom:8px;font-size:12px;line-height:1.5}
+.pacing-tip.caution{background:var(--warning-soft);border:1px solid var(--warning)}
+.pacing-tip.good{background:var(--success-soft);border:1px solid var(--success)}
+.pacing-tip.info{background:var(--iron-soft);border:1px solid var(--border)}
+.pacing-icon{font-size:16px;flex-shrink:0;line-height:1.4}
+
 /* Responsive */
 @media(max-width:700px){
   body{padding:20px 14px 60px}
@@ -129,6 +172,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;heigh
   .total-display .time{font-size:36px}
   .insights{grid-template-columns:1fr}
   .strat-grid{grid-template-columns:1fr}
+  .ps-grid{grid-template-columns:1fr}
 }
 </style>
 </head>
@@ -240,11 +284,15 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;heigh
 <!-- Strategy -->
 <div id="strategyArea"></div>
 
+<!-- Personal Strategy (based on past records) -->
+<div id="personalStrategyArea"></div>
+
 <script>
 let DATA = [];
 let ALL_NAMES = [];
 let _loaded = false;
 let athletePB = null; // loaded athlete's PB splits
+let athleteAllRecs = []; // all records for loaded athlete
 
 const DIST = {
   full: {s:3.8, b:180, r:42.195},
@@ -365,24 +413,30 @@ function loadAthlete() {
     document.getElementById('loadedInfo').textContent = `"${name}"의 ${type==='full'?'FULL':'70.3'} 완주 기록이 없습니다.`;
     document.getElementById('loadedInfo').style.color = 'var(--danger)';
     athletePB = null;
+    athleteAllRecs = [];
     return;
   }
 
+  // Store all records with parsed times
+  athleteAllRecs = recs.map(r => ({
+    name: r.name, ag: r.age_group, gender: r.gender,
+    swim: toSec(r.swim)||0, t1: toSec(r.t1)||0, bike: toSec(r.bike)||0,
+    t2: toSec(r.t2)||0, run: toSec(r.run)||0, total: toSec(r.total)||0,
+    race: r.race, date: r.date, rank_ag: r.rank_ag, rank_overall: r.rank_overall,
+    rank_gender: r.rank_gender, country: r.country
+  })).sort((a,b) => {
+    const yA = a.date ? parseInt(a.date) : 0, yB = b.date ? parseInt(b.date) : 0;
+    return yA - yB;
+  });
+
   // Find PB
-  recs.sort((a,b) => toSec(a.total)-toSec(b.total));
-  const pb = recs[0];
+  const sorted = [...athleteAllRecs].sort((a,b) => a.total - b.total);
+  const pb = sorted[0];
   athletePB = {
     name: pb.name,
-    ag: pb.age_group,
-    swim: toSec(pb.swim)||0,
-    t1: toSec(pb.t1)||0,
-    bike: toSec(pb.bike)||0,
-    t2: toSec(pb.t2)||0,
-    run: toSec(pb.run)||0,
-    total: toSec(pb.total)||0,
-    race: pb.race,
-    date: pb.date,
-    rank_ag: pb.rank_ag
+    ag: pb.age_group || pb.ag,
+    swim: pb.swim, t1: pb.t1, bike: pb.bike, t2: pb.t2, run: pb.run,
+    total: pb.total, race: pb.race, date: pb.date, rank_ag: pb.rank_ag
   };
 
   // Set AG
@@ -404,6 +458,7 @@ function onRaceTypeChange() {
   buildPresets();
   setupSliderRanges();
   athletePB = null;
+  athleteAllRecs = [];
   document.getElementById('loadedInfo').style.display='none';
   // Set default values
   const type = getRaceType();
@@ -531,6 +586,9 @@ function updateAll() {
 
   // Strategy
   updateStrategy(v, total);
+
+  // Personal strategy (past record based)
+  updatePersonalStrategy(v, total);
 }
 
 function updatePBCompare(v, total) {
@@ -870,6 +928,435 @@ function updateWhatIf(v, total) {
         <div style="font-size:20px;font-weight:800;color:var(--iron)">${fmtSec(total-s.saving)}</div>
       </div>`).join('')}
     </div>`;
+}
+
+// ===== Personal Strategy Engine =====
+function updatePersonalStrategy(v, total) {
+  const el = document.getElementById('personalStrategyArea');
+  if (!athletePB || athleteAllRecs.length === 0) { el.innerHTML = ''; return; }
+
+  const type = getRaceType();
+  const d = getDist();
+  const ag = document.getElementById('agSelect').value;
+  const pb = athletePB;
+  const recs = athleteAllRecs;
+
+  // --- 1. AG Pool & Percentile Calc ---
+  const pool = ag ? DATA.filter(x => x.age_group === ag && x.type === type && !x.dnf && x.total) : [];
+  function agPercentile(key, val) {
+    if (pool.length < 5) return null;
+    const sorted = pool.map(x => toSec(x[key])).filter(x => x > 0).sort((a, b) => a - b);
+    if (!sorted.length) return null;
+    let rank = sorted.findIndex(x => x >= val);
+    if (rank === -1) rank = sorted.length;
+    return { pct: (rank + 1) / sorted.length * 100, rank: rank + 1, total: sorted.length, median: sorted[Math.floor(sorted.length / 2)], top10: sorted[Math.floor(sorted.length * 0.1)], top25: sorted[Math.floor(sorted.length * 0.25)], best: sorted[0] };
+  }
+
+  const swimPct = agPercentile('swim', pb.swim);
+  const bikePct = agPercentile('bike', pb.bike);
+  const runPct = agPercentile('run', pb.run);
+  const totalPct = agPercentile('total', pb.total);
+
+  // --- 2. Athlete Type Classification ---
+  let athleteType = 'balanced', typeBadge = '', typeDesc = '';
+  if (swimPct && bikePct && runPct) {
+    const pcts = { swim: swimPct.pct, bike: bikePct.pct, run: runPct.pct };
+    const best = Object.entries(pcts).sort((a, b) => a[1] - b[1])[0];
+    const worst = Object.entries(pcts).sort((a, b) => b[1] - a[1])[0];
+    const spread = worst[1] - best[1];
+
+    if (spread < 10) {
+      athleteType = 'allrounder'; typeBadge = 'allrounder';
+      typeDesc = '모든 구간이 균형 잡힌 올라운더입니다. 어느 한 구간에 치우치지 않아 안정적인 레이스 운영이 가능합니다.';
+    } else if (best[0] === 'swim') {
+      athleteType = 'swimmer'; typeBadge = 'swimmer';
+      typeDesc = `수영이 AG 상위 ${swimPct.pct.toFixed(0)}%로 가장 강한 구간입니다. 수영에서 좋은 포지션을 확보하고, T1을 빠르게 전환하는 것이 유리합니다.`;
+    } else if (best[0] === 'bike') {
+      athleteType = 'cyclist'; typeBadge = 'cyclist';
+      typeDesc = `사이클이 AG 상위 ${bikePct.pct.toFixed(0)}%로 가장 강한 구간입니다. 사이클에서 순위를 올리되, 런을 위한 체력 비축이 중요합니다.`;
+    } else {
+      athleteType = 'runner'; typeBadge = 'runner';
+      typeDesc = `런이 AG 상위 ${runPct.pct.toFixed(0)}%로 가장 강한 구간입니다. 수영·사이클에서 무리하지 않고 런에서 역전하는 전략이 효과적입니다.`;
+    }
+  }
+
+  const typeLabels = { swimmer: '수영형 선수', cyclist: '사이클형 선수', runner: '런형 선수', balanced: '밸런스형', allrounder: '올라운더' };
+  const typeIcons = { swimmer: '🏊', cyclist: '🚴', runner: '🏃', balanced: '⚖️', allrounder: '🔱' };
+
+  // --- 3. Radar Chart (SVG) ---
+  function buildRadar() {
+    if (!swimPct || !bikePct || !runPct) return '<div style="color:var(--muted);font-size:12px;text-align:center;padding:20px">AG를 선택하면 레이더 차트가 표시됩니다</div>';
+
+    const size = 220, cx = size / 2, cy = size / 2, r = 85;
+    const axes = [
+      { label: '수영', pct: swimPct.pct, color: 'var(--swim)' },
+      { label: '사이클', pct: bikePct.pct, color: 'var(--bike)' },
+      { label: '런', pct: runPct.pct, color: 'var(--run)' },
+      { label: 'T1+T2', pct: agPercentile('t1', pb.t1) ? agPercentile('t1', pb.t1).pct : 50, color: '#90CAF9' },
+      { label: '종합', pct: totalPct ? totalPct.pct : 50, color: 'var(--iron)' }
+    ];
+    const n = axes.length;
+    const angleStep = (2 * Math.PI) / n;
+
+    function polarToXY(angle, radius) {
+      return { x: cx + radius * Math.sin(angle), y: cy - radius * Math.cos(angle) };
+    }
+
+    // Grid rings
+    let gridLines = '';
+    [0.2, 0.4, 0.6, 0.8, 1.0].forEach(frac => {
+      const pts = [];
+      for (let i = 0; i < n; i++) {
+        const p = polarToXY(i * angleStep, r * frac);
+        pts.push(`${p.x},${p.y}`);
+      }
+      gridLines += `<polygon points="${pts.join(' ')}" fill="none" stroke="#e5e5e0" stroke-width="0.7"/>`;
+    });
+
+    // Grid labels (percentile reference)
+    const labelFracs = [{ frac: 0.2, label: '상위80%' }, { frac: 0.5, label: '50%' }, { frac: 0.8, label: '20%' }, { frac: 1.0, label: '1%' }];
+    let gridLabels = '';
+    labelFracs.forEach(lf => {
+      const p = polarToXY(0, r * lf.frac);
+      gridLabels += `<text x="${p.x + 3}" y="${p.y}" font-size="8" fill="#a0a0a0" alignment-baseline="middle">${lf.label}</text>`;
+    });
+
+    // Axis lines
+    let axisLines = '';
+    for (let i = 0; i < n; i++) {
+      const p = polarToXY(i * angleStep, r);
+      axisLines += `<line x1="${cx}" y1="${cy}" x2="${p.x}" y2="${p.y}" stroke="#e5e5e0" stroke-width="0.7"/>`;
+    }
+
+    // Data polygon (invert percentile: top 1% = 100% radius, top 100% = 0%)
+    const dataPoints = axes.map((a, i) => {
+      const val = Math.max(0, Math.min(100, 100 - a.pct)) / 100;
+      return polarToXY(i * angleStep, r * val);
+    });
+    const dataPoly = dataPoints.map(p => `${p.x},${p.y}`).join(' ');
+
+    // Labels
+    let labels = '';
+    axes.forEach((a, i) => {
+      const p = polarToXY(i * angleStep, r + 22);
+      const pctVal = Math.max(0, 100 - a.pct).toFixed(0);
+      labels += `<text x="${p.x}" y="${p.y - 6}" font-size="10" font-weight="700" fill="var(--text)" text-anchor="middle">${a.label}</text>`;
+      labels += `<text x="${p.x}" y="${p.y + 6}" font-size="9" font-weight="600" fill="${a.pct <= 25 ? 'var(--success)' : a.pct <= 50 ? 'var(--muted)' : 'var(--danger)'}" text-anchor="middle">상위${a.pct.toFixed(0)}%</text>`;
+    });
+
+    // Data dots
+    let dots = '';
+    dataPoints.forEach((p, i) => {
+      dots += `<circle cx="${p.x}" cy="${p.y}" r="4" fill="${axes[i].color}" stroke="#fff" stroke-width="1.5"/>`;
+    });
+
+    return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">
+      ${gridLines}${axisLines}${gridLabels}
+      <polygon points="${dataPoly}" fill="rgba(196,30,58,0.12)" stroke="var(--accent)" stroke-width="2"/>
+      ${dots}${labels}
+    </svg>`;
+  }
+
+  // --- 4. Race History Trend ---
+  function buildTrend() {
+    if (recs.length < 1) return '';
+    const pbTotal = pb.total;
+    let rows = recs.map((r, i) => {
+      const isPB = r.total === pbTotal;
+      const year = r.date ? r.date.substring(0, 4) : '?';
+      const raceName = r.race.replace(/IRONMAN\s*/i, 'IM ').replace(/Goseong/, '고성').replace(/Gurye Korea/, '구례');
+
+      // Delta from previous
+      let deltaHtml = '';
+      if (i > 0) {
+        const diff = r.total - recs[i - 1].total;
+        if (diff !== 0) {
+          const cls = diff < 0 ? 'up' : 'down';
+          const sign = diff < 0 ? '−' : '+';
+          deltaHtml = `<span class="trend-delta ${cls}">${sign}${fmtSec(Math.abs(diff))}</span>`;
+        }
+      }
+
+      // Segment split ratios
+      const swimPct = (r.swim / r.total * 100).toFixed(1);
+      const bikePct = (r.bike / r.total * 100).toFixed(1);
+      const runPct = (r.run / r.total * 100).toFixed(1);
+
+      return `<tr class="${isPB ? 'pb-row' : ''}">
+        <td>${year}</td>
+        <td style="font-size:11px">${raceName}</td>
+        <td class="r">${fmtSec(r.swim)}</td>
+        <td class="r">${fmtSec(r.bike)}</td>
+        <td class="r">${fmtSec(r.run)}</td>
+        <td class="r" style="font-weight:700">${fmtSec(r.total)}${deltaHtml}${isPB ? '<span style="color:var(--gold);margin-left:3px">★</span>' : ''}</td>
+        <td class="r" style="font-size:11px;color:var(--muted)">${swimPct}/${bikePct}/${runPct}</td>
+      </tr>`;
+    });
+
+    return `<div style="overflow-x:auto"><table class="trend-table">
+      <thead><tr><th>년도</th><th>대회</th><th>수영</th><th>사이클</th><th>런</th><th>기록</th><th>비율(S/B/R)</th></tr></thead>
+      <tbody>${rows.join('')}</tbody>
+    </table></div>`;
+  }
+
+  // --- 5. Strength/Weakness Meter ---
+  function buildStrength() {
+    if (!swimPct || !bikePct || !runPct) return '<div style="color:var(--muted);font-size:12px">AG를 선택하면 분석됩니다</div>';
+
+    const segs = [
+      { name: '수영', pct: swimPct.pct, color: 'var(--swim)', val: pb.swim, med: swimPct.median, top10: swimPct.top10, best: swimPct.best },
+      { name: '사이클', pct: bikePct.pct, color: 'var(--bike)', val: pb.bike, med: bikePct.median, top10: bikePct.top10, best: bikePct.best },
+      { name: '런', pct: runPct.pct, color: 'var(--run)', val: pb.run, med: runPct.median, top10: runPct.top10, best: runPct.best }
+    ];
+
+    return segs.map(s => {
+      const strength = 100 - s.pct;
+      const gapToMed = s.val - s.med;
+      const gapTo10 = s.val - s.top10;
+      const cls = s.pct <= 20 ? 'var(--success)' : s.pct <= 40 ? 'var(--swim)' : s.pct <= 60 ? 'var(--warning)' : 'var(--danger)';
+      const grade = s.pct <= 10 ? 'S' : s.pct <= 20 ? 'A' : s.pct <= 35 ? 'B+' : s.pct <= 50 ? 'B' : s.pct <= 65 ? 'C+' : s.pct <= 80 ? 'C' : 'D';
+
+      return `<div style="margin-bottom:14px">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+          <span style="font-weight:700;font-size:13px;color:var(--text)">${s.name} <span style="font-size:11px;font-weight:800;padding:2px 6px;border-radius:4px;background:${cls};color:#fff;margin-left:4px">${grade}</span></span>
+          <span style="font-size:12px;font-weight:600;color:${cls}">상위 ${s.pct.toFixed(0)}%</span>
+        </div>
+        <div class="str-meter"><div class="str-fill" style="width:${Math.max(3, strength)}%;background:${cls}"></div></div>
+        <div style="display:flex;justify-content:space-between;font-size:10px;color:var(--muted);margin-top:2px">
+          <span>내 기록: ${fmtSec(s.val)}</span>
+          <span>중간값: ${fmtSec(s.med)} (${gapToMed <= 0 ? '<span style=color:var(--success)>−' + fmtSec(Math.abs(gapToMed)) + ' 앞섬</span>' : '<span style=color:var(--danger)>+' + fmtSec(gapToMed) + ' 뒤짐</span>'})</span>
+        </div>
+        <div style="font-size:10px;color:var(--subtle);margin-top:1px">상위10% 컷: ${fmtSec(s.top10)} ${gapTo10 <= 0 ? '(달성!)' : '(' + fmtSec(gapTo10) + ' 필요)'} · AG 1위: ${fmtSec(s.best)}</div>
+      </div>`;
+    }).join('');
+  }
+
+  // --- 6. Personalized Pacing Advice ---
+  function buildPacingAdvice() {
+    const tips = [];
+
+    // Analyze split consistency from past races
+    if (recs.length >= 2) {
+      const bikeRunRatios = recs.map(r => r.bike / r.run);
+      const avgBR = bikeRunRatios.reduce((a, b) => a + b, 0) / bikeRunRatios.length;
+      const brVariance = bikeRunRatios.reduce((a, b) => a + Math.pow(b - avgBR, 2), 0) / bikeRunRatios.length;
+
+      if (avgBR < 1.15 && type === 'full') {
+        tips.push({ type: 'caution', icon: '⚠️', text: `과거 평균 사이클:런 비율이 ${avgBR.toFixed(2)}:1로, 런에서 페이스 드롭이 큰 패턴입니다. 사이클에서 5~10% 절제하면 런 후반 붕괴를 방지할 수 있습니다.` });
+      }
+      if (brVariance > 0.02) {
+        tips.push({ type: 'caution', icon: '📊', text: `레이스마다 사이클/런 비율 편차가 큽니다 (분산 ${brVariance.toFixed(3)}). 일관된 페이싱 전략을 세워 안정적인 레이스 운영을 목표로 하세요.` });
+      }
+    }
+
+    // Run fade analysis
+    if (recs.length >= 2) {
+      const swimImprovements = [];
+      const bikeImprovements = [];
+      const runImprovements = [];
+      for (let i = 1; i < recs.length; i++) {
+        swimImprovements.push(recs[i].swim - recs[i - 1].swim);
+        bikeImprovements.push(recs[i].bike - recs[i - 1].bike);
+        runImprovements.push(recs[i].run - recs[i - 1].run);
+      }
+      const avgSwimTrend = swimImprovements.reduce((a, b) => a + b, 0) / swimImprovements.length;
+      const avgBikeTrend = bikeImprovements.reduce((a, b) => a + b, 0) / bikeImprovements.length;
+      const avgRunTrend = runImprovements.reduce((a, b) => a + b, 0) / runImprovements.length;
+
+      const improving = [];
+      const declining = [];
+      if (avgSwimTrend < -30) improving.push('수영');
+      if (avgBikeTrend < -60) improving.push('사이클');
+      if (avgRunTrend < -60) improving.push('런');
+      if (avgSwimTrend > 30) declining.push('수영');
+      if (avgBikeTrend > 60) declining.push('사이클');
+      if (avgRunTrend > 60) declining.push('런');
+
+      if (improving.length > 0) {
+        tips.push({ type: 'good', icon: '📈', text: `${improving.join(', ')} 구간이 꾸준히 개선되고 있습니다! 현재 훈련 방향을 유지하세요.` });
+      }
+      if (declining.length > 0) {
+        tips.push({ type: 'caution', icon: '📉', text: `${declining.join(', ')} 구간이 최근 하락 추세입니다. 이 구간의 훈련 볼륨이나 강도를 점검해보세요.` });
+      }
+    }
+
+    // Type-specific pacing
+    if (athleteType === 'swimmer') {
+      tips.push({ type: 'info', icon: '🏊', text: '수영 강점을 활용하세요. 첫 번째 팩에서 좋은 포지션을 잡고, T1을 신속히 통과하면 사이클 초반 유리한 위치를 선점할 수 있습니다.' });
+      tips.push({ type: 'info', icon: '🎯', text: '사이클·런이 상대적으로 약하므로, 사이클은 목표 출력의 75~80%로 꾸준히, 런은 전반 보수적 + 후반 끌어올리기 전략이 적합합니다.' });
+    } else if (athleteType === 'cyclist') {
+      tips.push({ type: 'info', icon: '🚴', text: '사이클 강점을 살리되 과도하게 쏟지 마세요. FTP의 70~75%로 유지하면 런에서도 페이스를 유지할 수 있습니다.' });
+      tips.push({ type: 'info', icon: '🎯', text: '수영에서 무리하지 말고 체력을 비축하세요. 수영 시간 대비 사이클에서 더 큰 시간을 벌 수 있습니다.' });
+    } else if (athleteType === 'runner') {
+      tips.push({ type: 'info', icon: '🏃', text: '런이 가장 강한 구간입니다. 수영·사이클에서 80~85% 강도로 체력을 아끼고, 런에서 순위를 끌어올리세요.' });
+      tips.push({ type: 'info', icon: '🎯', text: '런 네거티브 스플릿 전략이 가장 잘 맞는 유형입니다. 전반 5km은 목표 페이스보다 10~15초/km 느리게 출발하세요.' });
+    } else {
+      tips.push({ type: 'good', icon: '⚖️', text: '균형 잡힌 선수입니다. 어느 구간에서도 크게 잃지 않으므로 이븐 페이스(균등 강도) 전략이 효과적입니다.' });
+    }
+
+    // Sim target vs PB
+    const diff = total - pb.total;
+    if (diff < -600) {
+      tips.push({ type: 'caution', icon: '🎯', text: `목표가 PB 대비 ${fmtSec(Math.abs(diff))} 빠릅니다. 공격적인 목표이므로 가장 약한 구간보다 강한 구간에서 시간을 확보하는 전략이 안전합니다.` });
+    }
+
+    if (!tips.length) return '';
+    return tips.map(t => `<div class="pacing-tip ${t.type}"><span class="pacing-icon">${t.icon}</span><span>${t.text}</span></div>`).join('');
+  }
+
+  // --- 7. Training Priority ---
+  function buildTrainingPriority() {
+    if (!swimPct || !bikePct || !runPct) return '<div style="color:var(--muted);font-size:12px">AG를 선택하면 분석됩니다</div>';
+
+    const segs = [
+      { name: '수영', key: 'swim', pct: swimPct.pct, val: pb.swim, med: swimPct.median, top25: swimPct.top25, color: 'var(--swim)' },
+      { name: '사이클', key: 'bike', pct: bikePct.pct, val: pb.bike, med: bikePct.median, top25: bikePct.top25, color: 'var(--bike)' },
+      { name: '런', key: 'run', pct: runPct.pct, val: pb.run, med: runPct.median, top25: runPct.top25, color: 'var(--run)' }
+    ];
+
+    // Sort by weakest first (highest percentile = weakest)
+    segs.sort((a, b) => b.pct - a.pct);
+
+    // Calculate potential time savings
+    segs.forEach(s => {
+      s.savingToMed = Math.max(0, s.val - s.med);
+      s.savingTo25 = Math.max(0, s.val - s.top25);
+    });
+
+    const adviceMap = {
+      swim: {
+        drills: '킥 드릴, 캐치업 드릴, 사이팅 연습',
+        volume: '주 3~4회, 회당 2~3km',
+        focus: '100m 인터벌, 오픈워터 적응 훈련'
+      },
+      bike: {
+        drills: 'FTP 테스트 후 존 기반 훈련, 힐 리피트',
+        volume: '주 3~4회, 주당 150~250km',
+        focus: '스위트스팟 인터벌, 롱라이드 (4~5시간)'
+      },
+      run: {
+        drills: '템포런, 인터벌 (1km×5~8), 브릭런',
+        volume: '주 4~5회, 주당 40~60km',
+        focus: '롱런 (2~3시간), 마라톤 페이스 유지 훈련'
+      }
+    };
+
+    return segs.map((s, i) => {
+      const advice = adviceMap[s.key];
+      const savingText = s.savingToMed > 0
+        ? `중간값까지 <b>${fmtSec(s.savingToMed)}</b> 단축 가능`
+        : `이미 중간값 이상! 상위25%까지 ${fmtSec(s.savingTo25)} 필요`;
+
+      return `<div class="priority-item">
+        <div class="priority-num p${i + 1}">${i + 1}</div>
+        <div class="priority-body">
+          <h4>${s.name} <span style="font-size:11px;color:var(--muted);font-weight:500">— AG 상위 ${s.pct.toFixed(0)}%</span></h4>
+          <p>${savingText}</p>
+          <p style="margin-top:4px"><b>추천 훈련:</b> ${advice.drills}</p>
+          <p><b>볼륨:</b> ${advice.volume}</p>
+          <p><b>핵심 세션:</b> ${advice.focus}</p>
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  // --- 8. Race Consistency Score ---
+  function buildConsistency() {
+    if (recs.length < 2) return '';
+    const totals = recs.map(r => r.total);
+    const avg = totals.reduce((a, b) => a + b, 0) / totals.length;
+    const variance = totals.reduce((a, b) => a + Math.pow(b - avg, 2), 0) / totals.length;
+    const stdDev = Math.sqrt(variance);
+    const cv = (stdDev / avg * 100); // coefficient of variation
+
+    let score, grade, desc;
+    if (cv < 2) { score = 95; grade = 'S'; desc = '매우 일관된 레이서입니다. 컨디션 관리와 페이싱이 뛰어납니다.'; }
+    else if (cv < 4) { score = 85; grade = 'A'; desc = '안정적인 레이스 운영을 하고 있습니다.'; }
+    else if (cv < 7) { score = 70; grade = 'B'; desc = '레이스마다 기복이 있습니다. 페이싱 전략을 더 체계화하면 좋겠습니다.'; }
+    else if (cv < 12) { score = 55; grade = 'C'; desc = '기복이 큰 편입니다. 레이스 컨디션이나 전략에 변동이 많습니다.'; }
+    else { score = 40; grade = 'D'; desc = '매우 큰 기복이 있습니다. 안정적인 페이싱 기반을 만드는 것이 우선입니다.'; }
+
+    return `<div style="text-align:center;padding:8px 0">
+      <div style="font-size:36px;font-weight:800;color:var(--iron)">${grade}</div>
+      <div style="font-size:11px;color:var(--muted);margin:4px 0">일관성 점수 ${score}/100 (변동계수 ${cv.toFixed(1)}%)</div>
+      <div style="font-size:12px;color:var(--text);margin-top:6px">${desc}</div>
+      <div style="font-size:11px;color:var(--subtle);margin-top:4px">${recs.length}개 레이스 · 평균 ${fmtSec(Math.round(avg))} · 편차 ±${fmtSec(Math.round(stdDev))}</div>
+    </div>`;
+  }
+
+  // --- 9. Goal Achievement Roadmap ---
+  function buildRoadmap() {
+    if (!totalPct) return '';
+    const simPct = agPercentile('total', total);
+    if (!simPct) return '';
+
+    const tiers = [
+      { label: '포디움 (상위 3위)', targetPct: 3 / (simPct.total) * 100, time: pool.map(x => toSec(x.total)).filter(x => x).sort((a, b) => a - b)[2] },
+      { label: '상위 10%', targetPct: 10, time: simPct.top10 },
+      { label: '상위 25%', targetPct: 25, time: simPct.top25 },
+      { label: '상위 50%', targetPct: 50, time: simPct.median }
+    ];
+
+    const currentPct = simPct.pct;
+    let roadmap = tiers.filter(t => t.time).map(t => {
+      const gap = total - t.time;
+      const achieved = gap <= 0;
+      return `<div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--border-soft)">
+        <span style="font-size:16px">${achieved ? '✅' : '🎯'}</span>
+        <span style="flex:1;font-size:12px;font-weight:${achieved ? '700' : '500'};color:${achieved ? 'var(--success)' : 'var(--text)'}">${t.label}</span>
+        <span style="font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--muted)">${fmtSec(t.time)}</span>
+        <span style="font-size:11px;font-weight:600;color:${achieved ? 'var(--success)' : 'var(--danger)'}">
+          ${achieved ? '달성!' : '−' + fmtSec(gap) + ' 필요'}
+        </span>
+      </div>`;
+    });
+
+    return roadmap.join('');
+  }
+
+  // === RENDER ===
+  el.innerHTML = `<div class="card">
+    <div class="ps-header">
+      <div class="section-title" style="margin:0;flex:1">
+        ${escapeHtml(pb.name)}의 맞춤 전략
+      </div>
+      <div class="ps-badge ${typeBadge}">${typeIcons[athleteType]} ${typeLabels[athleteType]}</div>
+    </div>
+    ${typeDesc ? `<div style="font-size:12px;color:var(--muted);line-height:1.6;margin-bottom:18px;padding:10px 14px;background:var(--bg);border-radius:var(--radius)">${typeDesc}</div>` : ''}
+
+    <div class="ps-grid">
+      <div class="ps-card">
+        <h3>구간별 능력 레이더</h3>
+        <div class="radar-wrap">${buildRadar()}</div>
+      </div>
+
+      <div class="ps-card">
+        <h3>강점 / 약점 분석</h3>
+        ${buildStrength()}
+      </div>
+
+      <div class="ps-card full">
+        <h3>레이스 히스토리 (${recs.length}회 출전)</h3>
+        ${buildTrend()}
+        ${buildConsistency()}
+      </div>
+
+      <div class="ps-card full">
+        <h3>맞춤 페이싱 조언</h3>
+        ${buildPacingAdvice()}
+      </div>
+
+      <div class="ps-card">
+        <h3>훈련 우선순위</h3>
+        ${buildTrainingPriority()}
+      </div>
+
+      <div class="ps-card">
+        <h3>목표 달성 로드맵</h3>
+        ${buildRoadmap()}
+      </div>
+    </div>
+  </div>`;
 }
 
 async function init() {
