@@ -393,7 +393,7 @@ function flagUrl(iso2) {
 }
 
 async function expandCompact(compact) {
-  const {races,ags,countries,names:nms,r:rows} = compact;
+  const {races,ags,countries,names:nms,cities:cts,r:rows} = compact;
   const out = new Array(rows.length);
   for (let i=0;i<rows.length;i++) {
     const r=rows[i];
@@ -402,6 +402,7 @@ async function expandCompact(compact) {
       rank_overall:r[4], gender:r[5], date:r[6],
       swim:r[7], t1:r[8], bike:r[9], t2:r[10], run:r[11], total:r[12],
       type:r[13], dnf:!!r[14], rank_ag:r[15], rank_gender:r[16], country_name:countries[r[17]],
+      city: cts ? (cts[r[18]]||'') : '',
     };
   }
   return out;
@@ -491,10 +492,11 @@ async function render() {
     return;
   }
 
-  // 동명이인 구분
+  // 동명이인 구분: 국가+성별+도시 조합
   const variants = {};
   matches.forEach(r => {
-    const key = (r.country||'?') + '_' + r.gender;
+    const city = (r.city||'').toLowerCase().trim();
+    const key = (r.country||'?') + '_' + r.gender + '_' + city;
     if (!variants[key]) variants[key] = [];
     variants[key].push(r);
   });
@@ -508,8 +510,9 @@ async function render() {
           const recs = variants[k]; const r0 = recs[0];
           const flag = r0.country ? `<img class="flag" src="${flagUrl(r0.country)}">` : '';
           const ags = [...new Set(recs.map(r=>r.age_group))].join(', ');
+          const city = r0.city ? ` · ${escapeHtml(r0.city)}` : '';
           return `<div style="display:inline-block;padding:8px 14px;margin:4px;border:1px solid var(--border);border-radius:10px;cursor:pointer;font-size:13px" onclick="document.getElementById('agFilter').value='${recs[0].age_group}';render()">
-            ${flag} ${escapeHtml(r0.country_name||r0.country)} · ${escapeHtml(r0.gender)} · ${escapeHtml(ags)} (${recs.length}건)
+            ${flag} ${escapeHtml(r0.country_name||r0.country)}${city} · ${escapeHtml(r0.gender)} · ${escapeHtml(ags)} (${recs.length}건)
           </div>`;
         }).join('')}
       </div>`;
@@ -561,7 +564,7 @@ async function render() {
         <h1>${escapeHtml(athlete.name)}</h1>
         <div class="meta">
           ${athlete.country ? `<img class="flag" src="${flagUrl(athlete.country)}">` : ''}
-          <span>${escapeHtml(athlete.country_name||athlete.country)}</span>
+          <span>${escapeHtml(athlete.country_name||athlete.country)}${athlete.city?' · '+escapeHtml(athlete.city):''}</span>
           <span class="badge ag">${escapeHtml(athlete.age_group)}</span>
           ${raceTypeBadges}
         </div>
