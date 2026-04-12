@@ -648,90 +648,139 @@ function updateInsights(v, total) {
   const ag = document.getElementById('agSelect').value;
   const d = getDist();
 
-  // AG percentile
-  let agPctHtml = '';
+  let cards = [];
+
+  // --- Cutoff safety ---
+  if (type==='full') {
+    const cutoff = 17*3600;
+    const swimCut = 2*3600+20*60;
+    const bikeCut = swimCut + 8*3600+10*60;
+    if (total > cutoff) {
+      const over = total - cutoff;
+      cards.push({cls:'bad', title:'완주 제한시간 초과', value:'+'+fmtSec(over), desc:`목표 ${fmtSec(total)}은 17시간 제한을 ${fmtSec(over)} 초과합니다. 구간 시간을 줄이거나 목표를 재설정하세요.`});
+    } else {
+      const margin = cutoff - total;
+      const marginCls = margin < 1800 ? 'warn' : margin < 3600 ? '' : 'good';
+      const marginMsg = margin < 1800 ? `여유가 ${fmtSec(margin)}밖에 없습니다. 컨디션이나 날씨 변수를 고려하면 위험할 수 있습니다.` : margin < 3600 ? `${fmtSec(margin)} 여유가 있지만, 레이스 당일 변수를 감안하면 넉넉하지 않습니다.` : `${fmtSec(margin)} 여유가 있어 안정적입니다.`;
+      cards.push({cls:marginCls, title:'완주 컷오프 여유', value:fmtSec(margin), desc:marginMsg});
+    }
+    if (v.swim > swimCut) {
+      cards.push({cls:'bad', title:'수영 컷오프 초과', value:fmtSec(v.swim), desc:`수영 제한 2:20:00을 ${fmtSec(v.swim-swimCut)} 초과합니다. 이 페이스로는 수영 완료 후 레이스 속행이 불가합니다.`});
+    } else {
+      const sMargin = swimCut - v.swim;
+      if (sMargin < 600) cards.push({cls:'warn', title:'수영 컷오프 주의', value:'여유 '+fmtSec(sMargin), desc:`수영 제한(2:20)까지 ${fmtSec(sMargin)}밖에 남지 않습니다. 오픈워터 변수(조류, 시야)를 고려하면 빠듯합니다.`});
+    }
+    if (v.swim+v.t1+v.bike > bikeCut) {
+      cards.push({cls:'bad', title:'사이클 컷오프 초과', value:fmtSec(v.swim+v.t1+v.bike), desc:`수영+사이클 누적이 10:30 제한을 ${fmtSec(v.swim+v.t1+v.bike-bikeCut)} 초과합니다.`});
+    }
+  } else {
+    const cutoff = 8.5*3600;
+    if (total > cutoff) {
+      cards.push({cls:'bad', title:'완주 제한시간 초과', value:'+'+fmtSec(total-cutoff), desc:`목표 ${fmtSec(total)}은 8:30 제한을 초과합니다.`});
+    } else {
+      const margin = cutoff - total;
+      const marginCls = margin < 1200 ? 'warn' : 'good';
+      cards.push({cls:marginCls, title:'완주 컷오프 여유', value:fmtSec(margin), desc:margin < 1200 ? `여유가 ${fmtSec(margin)}으로 빠듯합니다. 보수적 페이싱을 권장합니다.` : `${fmtSec(margin)} 여유가 있어 안정적으로 완주할 수 있습니다.`});
+    }
+  }
+
+  // --- AG positioning ---
   if (ag) {
     const pool = DATA.filter(x=>x.age_group===ag && x.type===type && !x.dnf && x.total);
     if (pool.length >= 10) {
       const sorted = pool.map(x=>toSec(x.total)).filter(x=>x).sort((a,b)=>a-b);
       let rank = sorted.findIndex(x=>x>=total); if(rank===-1) rank=sorted.length;
       const pct = (rank+1)/sorted.length*100;
-      const cls = pct<=10?'good':pct<=30?'':pct<=60?'warn':'bad';
       const topN = Math.max(1, Math.round(pct/100*sorted.length));
+      const cls = pct<=10?'good':pct<=30?'':pct<=60?'warn':'bad';
 
-      // Podium gap
+      // Context message based on position
+      let posMsg;
+      if (pct <= 3) posMsg = `이 기록이면 ${ag} 포디움에 올라갈 수 있습니다. 레이스 당일 실력을 100% 발휘하는 것이 관건입니다.`;
+      else if (pct <= 10) posMsg = `${ag} 상위권 진입 가능한 목표입니다. 꾸준한 페이싱으로 후반 무너짐만 방지하면 좋은 결과를 기대할 수 있습니다.`;
+      else if (pct <= 25) posMsg = `${ag}에서 준수한 위치입니다. 약한 구간 하나만 개선해도 상위 10%에 근접할 수 있습니다.`;
+      else if (pct <= 50) posMsg = `${ag} 중상위권 목표입니다. 전 구간 고른 실력 향상이 순위 상승의 열쇠가 됩니다.`;
+      else posMsg = `완주 자체가 의미 있는 도전입니다. 무리한 목표보다 안정적 완주에 집중하세요.`;
+
+      cards.push({cls, title:`AG 예상 순위 · ${ag}`, value:`${topN}위 / ${sorted.length}명`, desc:posMsg});
+
+      // Podium & top10 targets
       const podiumTime = sorted.length>=3 ? sorted[2] : sorted[0];
       const podiumGap = total - podiumTime;
       const top10Time = sorted[Math.min(Math.floor(sorted.length*0.1), sorted.length-1)];
       const top10Gap = total - top10Time;
+      const top25Time = sorted[Math.min(Math.floor(sorted.length*0.25), sorted.length-1)];
+      const top25Gap = total - top25Time;
 
-      agPctHtml = `
-        <div class="insight ${cls}">
-          <div class="i-title">AG 예상 순위 · ${escapeHtml(ag)}</div>
-          <div class="i-value">상위 ${pct.toFixed(0)}%</div>
-          <div class="i-desc">총 ${sorted.length}명 중 약 ${topN}위 예상</div>
-        </div>
-        <div class="insight">
-          <div class="i-title">AG 포디움까지</div>
-          <div class="i-value" style="color:${podiumGap<=0?'var(--success)':'var(--iron)'}">
-            ${podiumGap<=0 ? '포디움 진입!' : '−'+fmtSec(podiumGap)+' 필요'}
-          </div>
-          <div class="i-desc">3위 기록: ${fmtSec(podiumTime)}</div>
-        </div>
-        <div class="insight">
-          <div class="i-title">상위 10%까지</div>
-          <div class="i-value" style="color:${top10Gap<=0?'var(--success)':'var(--iron)'}">
-            ${top10Gap<=0 ? '이미 상위 10%!' : '−'+fmtSec(top10Gap)+' 필요'}
-          </div>
-          <div class="i-desc">상위 10% 컷: ${fmtSec(top10Time)}</div>
-        </div>
-      `;
+      if (podiumGap <= 0) {
+        cards.push({cls:'good', title:'AG 포디움 가능', value:'3위 기록 돌파', desc:`목표 기록이 AG 3위(${fmtSec(podiumTime)})보다 ${fmtSec(Math.abs(podiumGap))} 빠릅니다. 레이스 당일 컨디션 관리와 트랜지션 최적화로 확실하게 잡으세요.`});
+      } else if (podiumGap < 600) {
+        cards.push({cls:'warn', title:'AG 포디움 근접', value:'−'+fmtSec(podiumGap)+' 필요', desc:`3위(${fmtSec(podiumTime)})까지 ${fmtSec(podiumGap)} 차이입니다. 트랜지션 단축과 가장 강한 구간에서 밀어붙이면 충분히 도전 가능합니다.`});
+      }
 
-      // Segment percentile
+      if (top10Gap <= 0) {
+        cards.push({cls:'good', title:'상위 10% 진입 가능', value:fmtSec(top10Time)+' 돌파', desc:`이 목표대로라면 AG 상위 10%(${fmtSec(top10Time)}) 안에 들어갑니다. 레이스 후반까지 페이스를 유지하는 것이 핵심입니다.`});
+      } else if (top10Gap < 1200) {
+        cards.push({cls:'', title:'상위 10% 도전', value:'−'+fmtSec(top10Gap)+' 필요', desc:`상위 10% 컷(${fmtSec(top10Time)})까지 ${fmtSec(top10Gap)} 차이입니다. 가장 약한 구간에서 이 시간을 줄일 수 있는지 검토해보세요.`});
+      } else if (top25Gap > 0) {
+        cards.push({cls:'', title:'다음 목표: 상위 25%', value:'−'+fmtSec(top25Gap)+' 필요', desc:`상위 25%(${fmtSec(top25Time)}) 진입을 먼저 목표로 삼으면 좋겠습니다. 각 구간에서 ${fmtSec(Math.round(top25Gap/3))}씩 줄이면 달성 가능합니다.`});
+      }
+
+      // Segment analysis with coaching advice
+      const segNames = {swim:'수영',bike:'사이클',run:'런'};
+      const segColors = {swim:'var(--swim)',bike:'var(--bike)',run:'var(--run)'};
+      const segAnalysis = [];
+
       ['swim','bike','run'].forEach(k => {
         const me = v[k];
         const segSorted = pool.map(x=>toSec(x[k])).filter(x=>x).sort((a,b)=>a-b);
         if (segSorted.length < 10) return;
         let sRank = segSorted.findIndex(x=>x>=me); if(sRank===-1) sRank=segSorted.length;
         const sPct = (sRank+1)/segSorted.length*100;
+        const median = segSorted[Math.floor(segSorted.length/2)];
+        const gapToMed = me - median;
+        segAnalysis.push({key:k, pct:sPct, me, median, gapToMed});
+
         const sCls = sPct<=20?'good':sPct<=40?'':sPct<=60?'warn':'bad';
-        const names = {swim:'수영',bike:'사이클',run:'런'};
-        agPctHtml += `<div class="insight ${sCls}">
-          <div class="i-title">${names[k]} AG 퍼센타일</div>
-          <div class="i-value">상위 ${sPct.toFixed(0)}%</div>
-          <div class="i-desc">${fmtSec(me)} — AG 중간값 ${fmtSec(segSorted[Math.floor(segSorted.length/2)])}</div>
-        </div>`;
+        let advice;
+        if (sPct <= 15) advice = `${segNames[k]}이 AG 최상위 수준입니다. 레이스에서 이 강점을 살려 리드를 확보하세요.`;
+        else if (sPct <= 30) advice = `${segNames[k]}은 AG 상위권으로 경쟁력 있습니다. 현 수준을 유지하면서 다른 구간에 투자하는 것이 효율적입니다.`;
+        else if (sPct <= 50) advice = `${segNames[k]}은 AG 중간 수준입니다. 중간값(${fmtSec(median)})까지 ${fmtSec(Math.abs(gapToMed))}을 줄이면 전체 순위가 눈에 띄게 올라갑니다.`;
+        else advice = `${segNames[k]}이 AG 대비 약한 편입니다. 이 구간을 집중 훈련하면 가장 큰 기록 향상을 기대할 수 있습니다.`;
+
+        cards.push({cls:sCls, title:`${segNames[k]} 분석`, value:`상위 ${sPct.toFixed(0)}%`, desc:`${fmtSec(me)} (AG 중간값 ${fmtSec(median)}, ${gapToMed<=0?fmtSec(Math.abs(gapToMed))+' 앞섬':fmtSec(gapToMed)+' 뒤짐'}) — ${advice}`});
       });
+
+      // ROI analysis: which segment gives the best return?
+      if (segAnalysis.length === 3) {
+        const worst = [...segAnalysis].sort((a,b) => b.pct - a.pct)[0];
+        const best = [...segAnalysis].sort((a,b) => a.pct - b.pct)[0];
+        if (worst.pct - best.pct > 15) {
+          const savePotential = Math.max(0, worst.me - worst.median);
+          if (savePotential > 0) {
+            cards.push({cls:'good', title:'기록 단축 최적 전략', value:segNames[worst.key]+' 집중', desc:`${segNames[worst.key]}(상위 ${worst.pct.toFixed(0)}%)이 가장 개선 여지가 큽니다. AG 중간값까지만 끌어올려도 ${fmtSec(savePotential)}을 단축할 수 있고, 이는 ${segNames[best.key]}에서 같은 시간을 줄이는 것보다 훨씬 현실적입니다.`});
+          }
+        }
+      }
+
+      // KR AG average comparison
+      const krPool = DATA.filter(x => (x.country==='KR'||x.country==='South Korea'||x.country==='KOR') && x.age_group===ag && x.type===type && !x.dnf && x.total);
+      if (krPool.length >= 5) {
+        const krTotals = krPool.map(x=>toSec(x.total)).filter(x=>x>0);
+        const krAvgTotal = Math.round(krTotals.reduce((a,b)=>a+b,0)/krTotals.length);
+        const krDiff = total - krAvgTotal;
+        const krCls = krDiff <= -600 ? 'good' : krDiff <= 300 ? '' : 'warn';
+        let krMsg;
+        if (krDiff <= -600) krMsg = `한국 ${ag} 평균보다 ${fmtSec(Math.abs(krDiff))} 빠른 목표입니다. 국내 대회에서 상위권을 노릴 수 있습니다.`;
+        else if (krDiff <= 300) krMsg = `한국 ${ag} 평균과 비슷한 수준의 목표입니다. 꾸준한 훈련으로 평균 이상을 목표로 해보세요.`;
+        else krMsg = `한국 ${ag} 평균보다 ${fmtSec(krDiff)} 느린 목표입니다. 단계적으로 평균에 근접하는 것을 1차 목표로 삼으세요.`;
+
+        cards.push({cls:krCls, title:`한국 ${ag} 평균 대비`, value:fmtSec(krAvgTotal)+` (${krPool.length}명)`, desc:krMsg});
+      }
     }
   }
 
-  // Cutoff check
-  let cutoffHtml = '';
-  if (type==='full') {
-    const cutoff = 17*3600; // 17h
-    const swimCut = 2*3600+20*60;
-    const bikeCut = swimCut + 8*3600+10*60;
-    const warnings = [];
-    if (v.swim > swimCut) warnings.push(`수영 컷오프 초과 (2:20 제한, 현재 ${fmtSec(v.swim)})`);
-    if (v.swim+v.t1+v.bike > bikeCut) warnings.push(`사이클 컷오프 초과 (10:30 누적, 현재 ${fmtSec(v.swim+v.t1+v.bike)})`);
-    if (total > cutoff) warnings.push(`완주 제한시간 초과 (17:00:00 제한, 현재 ${fmtSec(total)})`);
-    if (warnings.length) {
-      cutoffHtml = warnings.map(w => `<div class="insight bad">
-        <div class="i-title">컷오프 경고</div>
-        <div class="i-value" style="font-size:14px">${w}</div>
-      </div>`).join('');
-    }
-  } else {
-    const cutoff = 8.5*3600;
-    if (total > cutoff) {
-      cutoffHtml = `<div class="insight bad">
-        <div class="i-title">컷오프 경고</div>
-        <div class="i-value" style="font-size:14px">완주 제한시간 초과 (8:30:00 제한, 현재 ${fmtSec(total)})</div>
-      </div>`;
-    }
-  }
-
-  // Ratio insight
+  // --- Time allocation analysis ---
   const swimPct = v.swim/total*100;
   const bikePct = v.bike/total*100;
   const runPct = v.run/total*100;
@@ -739,63 +788,44 @@ function updateInsights(v, total) {
   const idealBike = type==='full'?50:49;
   const idealRun = type==='full'?40:42;
 
-  let ratioAdvice = '';
-  if (bikePct > idealBike+3) ratioAdvice += '사이클 비중이 높습니다. 페이스를 낮추고 런에 체력을 아끼는 전략을 고려하세요. ';
-  if (runPct > idealRun+5) ratioAdvice += '런 비중이 매우 높습니다. 사이클에서 너무 밀려 런이 길어지는 패턴일 수 있습니다. ';
-  if (swimPct > idealSwim+3) ratioAdvice += '수영 비중이 높습니다. 오픈워터 드릴로 효율을 개선하면 큰 효과를 볼 수 있습니다. ';
+  let ratioIssues = [];
+  if (bikePct > idealBike+3) ratioIssues.push(`사이클(${bikePct.toFixed(0)}%)에 시간이 쏠려 있습니다. 사이클 페이스를 약간 내리고 런에 체력을 남겨두면 후반부 붕괴를 방지할 수 있습니다.`);
+  if (runPct > idealRun+5) ratioIssues.push(`런(${runPct.toFixed(0)}%)이 비정상적으로 깁니다. 사이클에서 너무 소진되어 런이 늘어나는 패턴은 아닌지 점검하세요.`);
+  if (swimPct > idealSwim+3) ratioIssues.push(`수영(${swimPct.toFixed(0)}%)이 이상적 비중(${idealSwim}%)보다 높습니다. 오픈워터 효율 개선(사이팅, 드래프팅)으로 시간을 아낄 수 있습니다.`);
 
-  let ratioHtml = '';
-  if (ratioAdvice) {
-    ratioHtml = `<div class="insight warn">
-      <div class="i-title">시간 배분 분석</div>
-      <div class="i-value" style="font-size:13px">수영 ${swimPct.toFixed(0)}% · 사이클 ${bikePct.toFixed(0)}% · 런 ${runPct.toFixed(0)}%</div>
-      <div class="i-desc">${ratioAdvice}</div>
-    </div>`;
+  if (ratioIssues.length) {
+    cards.push({cls:'warn', title:'시간 배분 점검', value:`수영 ${swimPct.toFixed(0)}% · 사이클 ${bikePct.toFixed(0)}% · 런 ${runPct.toFixed(0)}%`, desc:ratioIssues.join(' ')});
+  } else {
+    cards.push({cls:'good', title:'시간 배분 양호', value:`수영 ${swimPct.toFixed(0)}% · 사이클 ${bikePct.toFixed(0)}% · 런 ${runPct.toFixed(0)}%`, desc:`이상적 비율(${idealSwim}/${idealBike}/${idealRun})에 가깝습니다. 균형 잡힌 레이스 운영이 가능합니다.`});
   }
 
-  // Improvement opportunity (if athlete loaded)
-  let improvHtml = '';
-  if (athletePB) {
-    const segs = [
-      {key:'swim', name:'수영', cur:v.swim, pb:athletePB.swim},
-      {key:'bike', name:'사이클', cur:v.bike, pb:athletePB.bike},
-      {key:'run', name:'런', cur:v.run, pb:athletePB.run}
-    ];
-    // Which segment has the most room to improve?
-    // Compare their AG percentile for each segment
-    const ag2 = document.getElementById('agSelect').value;
-    if (ag2) {
-      const pool = DATA.filter(x=>x.age_group===ag2 && x.type===type && !x.dnf && x.total);
-      if (pool.length>=10) {
-        const segAnalysis = segs.map(s => {
-          const sorted = pool.map(x=>toSec(x[s.key])).filter(x=>x).sort((a,b)=>a-b);
-          let rank = sorted.findIndex(x=>x>=s.pb); if(rank===-1) rank=sorted.length;
-          const pct = (rank+1)/sorted.length*100;
-          // Time to reach next tier (top 10%, 20%, 30%)
-          const tiers = [10,20,30,50].map(t => {
-            const idx = Math.floor(sorted.length * t/100);
-            return {tier:t, time:sorted[idx], gap:s.pb - sorted[idx]};
-          }).filter(t=>t.gap>0);
-          return {...s, pct, tiers, sorted};
-        }).sort((a,b) => b.pct - a.pct); // worst segment first
-
-        const worst = segAnalysis[0];
-        if (worst.tiers.length > 0) {
-          const nextTier = worst.tiers[0];
-          improvHtml = `<div class="insight good">
-            <div class="i-title">최대 개선 기회</div>
-            <div class="i-value">${worst.name}</div>
-            <div class="i-desc">현재 AG 상위 ${worst.pct.toFixed(0)}%로 가장 약한 구간.
-              상위 ${nextTier.tier}%까지 ${fmtSec(nextTier.gap)} 단축하면
-              전체 기록에 가장 큰 영향을 줍니다.</div>
-          </div>`;
-        }
-      }
+  // --- PB-based improvement path (if athlete loaded) ---
+  if (athletePB && ag) {
+    const diff = total - athletePB.total;
+    if (diff < -300) {
+      // Aggressive target
+      const segDiffs = [
+        {name:'수영', d: v.swim - athletePB.swim},
+        {name:'사이클', d: v.bike - athletePB.bike},
+        {name:'런', d: v.run - athletePB.run}
+      ];
+      const biggest = [...segDiffs].sort((a,b) => a.d - b.d)[0]; // most aggressive cut
+      cards.push({cls:'warn', title:'공격적 목표 설정', value:'PB 대비 −'+fmtSec(Math.abs(diff)), desc:`PB(${fmtSec(athletePB.total)})보다 ${fmtSec(Math.abs(diff))} 빠른 목표입니다. 특히 ${biggest.name}에서 ${fmtSec(Math.abs(biggest.d))}을 줄여야 합니다. 달성 가능성을 높이려면 강점 구간에서 시간을 확보하고, 약점 구간은 현실적으로 설정하세요.`});
+    } else if (diff >= -300 && diff <= 300) {
+      cards.push({cls:'', title:'PB 유사 목표', value:fmtSec(athletePB.total), desc:`현재 PB와 거의 같은 수준의 목표입니다. 안정적 완주를 목표로 하되, 트랜지션이나 약점 구간에서 소폭 개선하면 PB 갱신 가능성이 있습니다.`});
     }
   }
 
-  el.innerHTML = (agPctHtml || cutoffHtml || ratioHtml || improvHtml) ?
-    `<div class="card"><div class="section-title">레이스 인사이트</div><div class="insights">${cutoffHtml}${agPctHtml}${ratioHtml}${improvHtml}</div></div>` : '';
+  // Render
+  if (!cards.length) { el.innerHTML = ''; return; }
+  el.innerHTML = `<div class="card">
+    <div class="section-title">레이스 인사이트</div>
+    <div class="insights">${cards.map(c => `<div class="insight ${c.cls}">
+      <div class="i-title">${c.title}</div>
+      <div class="i-value" style="font-size:${c.value.length>20?'13':'22'}px">${c.value}</div>
+      <div class="i-desc">${c.desc}</div>
+    </div>`).join('')}</div>
+  </div>`;
 }
 
 function updateStrategy(v, total) {
