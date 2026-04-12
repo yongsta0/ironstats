@@ -38,7 +38,8 @@
   .hero .sub{color:var(--muted);font-size:13px;margin-top:6px}
 
   .controls{display:grid;grid-template-columns:2fr 1fr 1fr;gap:10px;margin-bottom:12px}
-  @media(max-width:640px){.controls{grid-template-columns:1fr}}
+  .controls-race{grid-template-columns:1fr 1fr 1fr 1fr}
+  @media(max-width:640px){.controls,.controls-race{grid-template-columns:1fr}}
   .ac-wrap{position:relative}
   .ac-dropdown{display:none;position:absolute;top:100%;left:0;right:0;z-index:100;background:var(--surface);border:1px solid var(--border);border-top:none;border-radius:0 0 var(--radius) var(--radius);box-shadow:0 4px 12px rgba(0,0,0,.1);max-height:220px;overflow-y:auto}
   .ac-dropdown.open{display:block}
@@ -366,7 +367,7 @@
     <div class="sub">대회를 선택하고 전체 결과를 확인하세요 · 배번 또는 이름으로 검색</div>
   </div>
 
-  <div class="controls" style="grid-template-columns:1fr 1fr 1fr 1fr">
+  <div class="controls controls-race">
     <select id="raceSelect" onchange="raceRender()">
       <option value="">대회를 선택하세요</option>
     </select>
