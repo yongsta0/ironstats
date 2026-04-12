@@ -1,0 +1,898 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1a1a2e">
+<title>IRON·SIM — 목표기록 시뮬레이터</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg:#f5f5f0;--surface:#fff;--border:#e5e5e0;--border-soft:#f0f0eb;
+  --text:#1a1a1a;--muted:#6b6b6b;--subtle:#a0a0a0;
+  --accent:#c41e3a;--accent-soft:#fdf2f4;--accent-hover:#a01830;
+  --iron:#1a1a2e;--iron-soft:#eeeef5;
+  --gold:#d4a017;--silver:#8a8a8a;--bronze:#b87333;
+  --success:#1f6b3a;--success-soft:#edf7f0;--warning:#b7790e;--warning-soft:#fdf6e9;--danger:#a8362a;--danger-soft:#fdf2f2;
+  --swim:#2196F3;--bike:#4CAF50;--run:#FF9800;--t1:#90CAF9;--t2:#A5D6A7;
+  --radius:10px;--radius-lg:14px;
+  font-family:'Inter',-apple-system,system-ui,sans-serif;
+}
+*{box-sizing:border-box;min-width:0}
+html,body{background:var(--bg);overflow-x:hidden}
+body{max-width:1100px;margin:0 auto;padding:40px 24px 80px;color:var(--text);font-size:14px;line-height:1.5}
+a{color:var(--accent);text-decoration:none;font-weight:500}
+a:hover{text-decoration:underline}
+
+.brand{display:flex;align-items:baseline;gap:10px;margin-bottom:4px}
+.brand .logo{font-size:22px;font-weight:800;letter-spacing:-0.03em;color:var(--iron);text-decoration:none}
+.brand .logo .dot{color:var(--accent)}
+.brand .tag{font-size:11px;color:var(--muted);font-weight:500;letter-spacing:0.08em;text-transform:uppercase}
+.nav{display:flex;gap:16px;margin-bottom:24px;font-size:13px}
+.nav a{color:var(--muted);font-weight:600}.nav a:hover,.nav a.active{color:var(--accent);text-decoration:none}
+
+.hero{text-align:center;padding:20px 0 24px}
+.hero h1{font-size:28px;font-weight:800;letter-spacing:-0.03em;color:var(--iron);margin:0}
+.hero h1 .red{color:var(--accent)}
+.hero .sub{color:var(--muted);font-size:13px;margin-top:6px}
+
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);padding:22px 24px;margin-bottom:14px}
+.section-title{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;color:var(--muted);margin-bottom:10px;display:flex;align-items:center;gap:8px}
+.section-title::after{content:'';flex:1;height:1px;background:var(--border)}
+
+/* Setup controls */
+.setup-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:18px}
+@media(max-width:640px){.setup-grid{grid-template-columns:1fr}}
+.setup-group label{display:block;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.06em;color:var(--muted);margin-bottom:6px}
+input,select{font-family:inherit;font-size:14px;padding:11px 14px;border:1px solid var(--border);border-radius:var(--radius);width:100%;background:var(--surface);color:var(--text);outline:none;transition:border-color .15s}
+input:focus,select:focus{border-color:var(--accent)}
+@media(max-width:640px){input,select{font-size:16px}}
+
+/* Load from data */
+.load-row{display:flex;gap:10px;align-items:end;margin-bottom:18px}
+.load-row .ac-wrap{flex:1;position:relative}
+.ac-dropdown{display:none;position:absolute;top:100%;left:0;right:0;z-index:100;background:var(--surface);border:1px solid var(--border);border-top:none;border-radius:0 0 var(--radius) var(--radius);box-shadow:0 4px 12px rgba(0,0,0,.1);max-height:220px;overflow-y:auto}
+.ac-dropdown.open{display:block}
+.ac-item{padding:10px 14px;font-size:13px;cursor:pointer;border-bottom:1px solid var(--border-soft)}
+.ac-item:last-child{border-bottom:none}
+.ac-item:hover{background:var(--accent-soft)}
+.load-btn{font-family:inherit;font-size:13px;font-weight:700;padding:11px 20px;border:none;border-radius:var(--radius);background:var(--iron);color:#fff;cursor:pointer;white-space:nowrap}
+.load-btn:hover{background:#2a2a4e}
+
+/* Presets */
+.presets{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px}
+.preset-btn{font-family:inherit;font-size:12px;font-weight:600;padding:8px 16px;border:1px solid var(--border);border-radius:20px;background:var(--surface);color:var(--text);cursor:pointer;transition:all .15s}
+.preset-btn:hover{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
+.preset-btn.active{border-color:var(--accent);background:var(--accent);color:#fff}
+
+/* Segment sliders */
+.seg-sliders{display:flex;flex-direction:column;gap:16px;margin:18px 0}
+.seg-row{display:grid;grid-template-columns:70px 1fr 80px 70px;gap:12px;align-items:center}
+@media(max-width:640px){.seg-row{grid-template-columns:50px 1fr 70px 60px;gap:8px}}
+.seg-label{font-weight:700;font-size:12px;display:flex;align-items:center;gap:6px}
+.seg-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0}
+.seg-input{font-family:inherit;font-size:15px;font-weight:700;padding:8px 10px;border:1px solid var(--border);border-radius:var(--radius);text-align:center;width:100%;background:var(--surface);font-variant-numeric:tabular-nums}
+.seg-input:focus{border-color:var(--accent);outline:none}
+.seg-pace{font-size:11px;color:var(--muted);text-align:right;white-space:nowrap}
+input[type=range]{-webkit-appearance:none;width:100%;height:6px;border:none;border-radius:3px;background:var(--border-soft);outline:none;padding:0}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:var(--iron);cursor:pointer;border:2px solid var(--surface);box-shadow:0 1px 4px rgba(0,0,0,.2)}
+
+/* Time budget bar */
+.budget-bar{display:flex;height:40px;border-radius:var(--radius);overflow:hidden;margin:14px 0}
+.budget-seg{display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:#fff;transition:width .3s}
+
+/* Total display */
+.total-display{text-align:center;padding:20px 0}
+.total-display .time{font-size:48px;font-weight:800;color:var(--iron);font-variant-numeric:tabular-nums;letter-spacing:-0.03em}
+.total-display .label{font-size:12px;color:var(--muted);margin-top:4px;text-transform:uppercase;letter-spacing:0.08em;font-weight:600}
+
+/* Insight cards */
+.insights{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-top:18px}
+.insight{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);padding:18px 20px}
+.insight .i-icon{font-size:20px;margin-bottom:8px}
+.insight .i-title{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:var(--muted);margin-bottom:6px}
+.insight .i-value{font-size:22px;font-weight:800;color:var(--iron);font-variant-numeric:tabular-nums}
+.insight .i-desc{font-size:12px;color:var(--muted);margin-top:6px;line-height:1.5}
+.insight.good{border-color:var(--success);background:var(--success-soft)}
+.insight.good .i-value{color:var(--success)}
+.insight.warn{border-color:var(--warning);background:var(--warning-soft)}
+.insight.warn .i-value{color:var(--warning)}
+.insight.bad{border-color:var(--danger);background:var(--danger-soft)}
+.insight.bad .i-value{color:var(--danger)}
+
+/* Strategy */
+.strat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;margin-top:12px}
+.strat-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);padding:18px 20px}
+.strat-card h3{font-size:12px;font-weight:700;margin:0 0 10px;color:var(--iron)}
+.strat-row{display:flex;justify-content:space-between;padding:5px 0;font-size:12px;border-bottom:1px solid var(--border-soft)}
+.strat-row:last-child{border-bottom:none}
+.strat-row .k{color:var(--muted)}.strat-row .v{font-weight:700;font-variant-numeric:tabular-nums}
+
+/* Comparison bar */
+.compare-bar{position:relative;height:12px;background:var(--border-soft);border-radius:6px;margin:8px 0}
+.compare-bar .fill{height:100%;border-radius:6px;transition:width .3s}
+.compare-bar .marker{position:absolute;top:-3px;width:3px;height:18px;border-radius:2px;background:var(--iron);transform:translateX(-50%)}
+.compare-bar .marker-label{position:absolute;top:-18px;font-size:9px;font-weight:600;color:var(--iron);transform:translateX(-50%);white-space:nowrap}
+
+/* PB comparison */
+.pb-compare{display:flex;align-items:center;gap:14px;padding:14px 0;font-size:13px}
+.pb-arrow{font-size:24px;font-weight:800}
+.pb-diff{font-size:18px;font-weight:800;font-variant-numeric:tabular-nums}
+
+/* Responsive */
+@media(max-width:700px){
+  body{padding:20px 14px 60px}
+  .hero h1{font-size:22px}
+  .card{padding:16px 18px}
+  .total-display .time{font-size:36px}
+  .insights{grid-template-columns:1fr}
+  .strat-grid{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+<div class="brand">
+  <a href="./" class="logo">IRON<span class="dot">.</span>STATS</a>
+  <div class="tag">목표기록 시뮬레이터</div>
+</div>
+<div class="nav">
+  <a href="./">기록 분석</a>
+  <a href="sim.html" class="active">시뮬레이터</a>
+</div>
+
+<div class="hero">
+  <h1>RACE <span class="red">SIMULATOR</span></h1>
+  <div class="sub">목표 기록을 설정하고, 구간별 전략을 세우고, AG 내 예상 순위를 확인하세요</div>
+</div>
+
+<!-- Setup -->
+<div class="card">
+  <div class="section-title">레이스 설정</div>
+  <div class="setup-grid">
+    <div class="setup-group">
+      <label>대회 종류</label>
+      <select id="raceType" onchange="onRaceTypeChange()">
+        <option value="full">IRONMAN Full (수영 3.8 / 사이클 180 / 런 42.2)</option>
+        <option value="70.3">IRONMAN 70.3 (수영 1.9 / 사이클 90 / 런 21.1)</option>
+      </select>
+    </div>
+    <div class="setup-group">
+      <label>에이지그룹</label>
+      <select id="agSelect">
+        <option value="">선택하세요</option>
+      </select>
+    </div>
+  </div>
+  <div class="section-title">내 기록 불러오기 (선택)</div>
+  <div class="load-row">
+    <div class="ac-wrap">
+      <input id="nameInput" type="text" placeholder="선수 이름으로 PB 불러오기..." autocomplete="off">
+      <div id="nameAc" class="ac-dropdown"></div>
+    </div>
+    <button class="load-btn" onclick="loadAthlete()">불러오기</button>
+  </div>
+  <div id="loadedInfo" style="display:none;font-size:12px;color:var(--success);margin-top:-10px;margin-bottom:10px"></div>
+</div>
+
+<!-- Goal presets -->
+<div class="card">
+  <div class="section-title">목표 시간</div>
+  <div class="total-display">
+    <div class="time" id="totalTime">0:00:00</div>
+    <div class="label">예상 완주 기록</div>
+  </div>
+
+  <div id="pbCompare" style="display:none"></div>
+
+  <div class="section-title" style="margin-top:14px">빠른 목표 설정</div>
+  <div class="presets" id="presets"></div>
+
+  <div class="section-title" style="margin-top:14px">구간별 시간 조정</div>
+  <div class="seg-sliders">
+    <div class="seg-row">
+      <div class="seg-label"><div class="seg-dot" style="background:var(--swim)"></div>수영</div>
+      <input type="range" id="swimSlider" oninput="onSlider()">
+      <input type="text" class="seg-input" id="swimInput" placeholder="0:00:00" oninput="onSegInput('swim')">
+      <div class="seg-pace" id="swimPace"></div>
+    </div>
+    <div class="seg-row">
+      <div class="seg-label"><div class="seg-dot" style="background:var(--t1)"></div>T1</div>
+      <input type="range" id="t1Slider" min="60" max="600" step="10" oninput="onSlider()">
+      <input type="text" class="seg-input" id="t1Input" placeholder="0:00" oninput="onSegInput('t1')">
+      <div class="seg-pace" id="t1Pace"></div>
+    </div>
+    <div class="seg-row">
+      <div class="seg-label"><div class="seg-dot" style="background:var(--bike)"></div>사이클</div>
+      <input type="range" id="bikeSlider" oninput="onSlider()">
+      <input type="text" class="seg-input" id="bikeInput" placeholder="0:00:00" oninput="onSegInput('bike')">
+      <div class="seg-pace" id="bikePace"></div>
+    </div>
+    <div class="seg-row">
+      <div class="seg-label"><div class="seg-dot" style="background:var(--t2)"></div>T2</div>
+      <input type="range" id="t2Slider" min="30" max="480" step="10" oninput="onSlider()">
+      <input type="text" class="seg-input" id="t2Input" placeholder="0:00" oninput="onSegInput('t2')">
+      <div class="seg-pace" id="t2Pace"></div>
+    </div>
+    <div class="seg-row">
+      <div class="seg-label"><div class="seg-dot" style="background:var(--run)"></div>런</div>
+      <input type="range" id="runSlider" oninput="onSlider()">
+      <input type="text" class="seg-input" id="runInput" placeholder="0:00:00" oninput="onSegInput('run')">
+      <div class="seg-pace" id="runPace"></div>
+    </div>
+  </div>
+
+  <!-- Time budget bar -->
+  <div class="section-title">시간 배분</div>
+  <div class="budget-bar" id="budgetBar"></div>
+  <div style="display:flex;justify-content:center;gap:16px;font-size:10px;color:var(--muted);margin-top:4px">
+    <span><span style="display:inline-block;width:10px;height:10px;background:var(--swim);border-radius:2px;vertical-align:middle;margin-right:3px"></span>수영</span>
+    <span><span style="display:inline-block;width:10px;height:10px;background:var(--bike);border-radius:2px;vertical-align:middle;margin-right:3px"></span>사이클</span>
+    <span><span style="display:inline-block;width:10px;height:10px;background:var(--run);border-radius:2px;vertical-align:middle;margin-right:3px"></span>런</span>
+    <span><span style="display:inline-block;width:10px;height:10px;background:var(--t1);border-radius:2px;vertical-align:middle;margin-right:3px"></span>T1/T2</span>
+  </div>
+</div>
+
+<!-- Insights -->
+<div id="insightArea"></div>
+
+<!-- Strategy -->
+<div id="strategyArea"></div>
+
+<script>
+let DATA = [];
+let ALL_NAMES = [];
+let _loaded = false;
+let athletePB = null; // loaded athlete's PB splits
+
+const DIST = {
+  full: {s:3.8, b:180, r:42.195},
+  '70.3': {s:1.9, b:90, r:21.0975}
+};
+const PRESETS = {
+  full: [
+    {label:'Sub-10', total:35999},
+    {label:'Sub-11', total:39599},
+    {label:'Sub-12', total:43199},
+    {label:'Sub-13', total:46799},
+    {label:'Sub-14', total:50399},
+    {label:'Sub-15', total:53999},
+    {label:'Sub-16', total:57599},
+  ],
+  '70.3': [
+    {label:'Sub-4:30', total:16199},
+    {label:'Sub-5', total:17999},
+    {label:'Sub-5:30', total:19799},
+    {label:'Sub-6', total:21599},
+    {label:'Sub-6:30', total:23399},
+    {label:'Sub-7', total:25199},
+  ]
+};
+
+// Typical split ratios (approximate % of total)
+const RATIO = {
+  full: {swim:0.085, t1:0.005, bike:0.50, t2:0.004, run:0.406},
+  '70.3': {swim:0.08, t1:0.006, bike:0.49, t2:0.005, run:0.419}
+};
+
+function toSec(s) {
+  if (!s || s==='-') return null;
+  const p = s.split(':').map(Number);
+  if (p.some(isNaN)) return null;
+  if (p.length===3) return p[0]*3600+p[1]*60+p[2];
+  if (p.length===2) return p[0]*60+p[1];
+  return null;
+}
+function fmtSec(s) {
+  if (s==null) return '-';
+  s = Math.round(s);
+  const h=Math.floor(s/3600), m=Math.floor((s%3600)/60), sec=s%60;
+  return h+':'+String(m).padStart(2,'0')+':'+String(sec).padStart(2,'0');
+}
+function fmtMin(s) {
+  if (s==null) return '-';
+  s = Math.round(s);
+  return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
+}
+function escapeHtml(s){return String(s||'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]))}
+
+function paceSwim(sec, km) { if (!sec||!km) return ''; const p=sec/(km*10); return Math.floor(p/60)+':'+String(Math.round(p%60)).padStart(2,'0')+'/100m'; }
+function paceBike(sec, km) { if (!sec||!km) return ''; return (km/(sec/3600)).toFixed(1)+' km/h'; }
+function paceRun(sec, km)  { if (!sec||!km) return ''; const p=sec/km; return Math.floor(p/60)+':'+String(Math.round(p%60)).padStart(2,'0')+'/km'; }
+
+function getRaceType() { return document.getElementById('raceType').value; }
+function getDist() { return DIST[getRaceType()]; }
+
+async function loadData() {
+  if (_loaded) return;
+  try {
+    const [dataRes, namesRes] = await Promise.all([
+      fetch('data.min.json?t='+Date.now()),
+      fetch('names.json?t='+Date.now())
+    ]);
+    const compact = await dataRes.json();
+    ALL_NAMES = await namesRes.json();
+
+    const {races,ags,countries,names:nms,r:rows} = compact;
+    DATA = new Array(rows.length);
+    for (let i=0;i<rows.length;i++) {
+      const r=rows[i];
+      DATA[i] = {
+        race:races[r[0]], age_group:ags[r[1]], country:countries[r[2]], name:nms[r[3]],
+        rank_overall:r[4], gender:r[5], date:r[6],
+        swim:r[7], t1:r[8], bike:r[9], t2:r[10], run:r[11], total:r[12],
+        type:r[13], dnf:!!r[14], rank_ag:r[15], rank_gender:r[16], country_name:countries[r[17]],
+      };
+    }
+    _loaded = true;
+
+    // Build AG options
+    const agSet = [...new Set(DATA.filter(r=>!r.dnf).map(r=>r.age_group))].sort();
+    const agSel = document.getElementById('agSelect');
+    agSel.innerHTML = '<option value="">전체</option>' + agSet.map(a=>`<option value="${a}">${a}</option>`).join('');
+  } catch(e) { console.error(e); }
+}
+
+// Autocomplete
+function setupAc() {
+  const input = document.getElementById('nameInput'), dd = document.getElementById('nameAc');
+  input.addEventListener('input', () => {
+    const q = input.value.trim();
+    if (q.length<1) { dd.classList.remove('open'); dd.innerHTML=''; return; }
+    const ql = q.toLowerCase();
+    const m = ALL_NAMES.filter(n=>n.toLowerCase().includes(ql)).slice(0,8);
+    if (!m.length) { dd.classList.remove('open'); return; }
+    dd.innerHTML = m.map(n=>`<div class="ac-item" data-val="${escapeHtml(n)}">${escapeHtml(n)}</div>`).join('');
+    dd.classList.add('open');
+  });
+  dd.addEventListener('click', e => {
+    const it = e.target.closest('.ac-item'); if(!it) return;
+    input.value = it.dataset.val; dd.classList.remove('open'); loadAthlete();
+  });
+  input.addEventListener('blur', ()=>setTimeout(()=>dd.classList.remove('open'),150));
+  input.addEventListener('keydown', e => { if(e.key==='Enter'){dd.classList.remove('open');loadAthlete();e.preventDefault()} });
+}
+
+function loadAthlete() {
+  const name = document.getElementById('nameInput').value.trim();
+  if (!name || !_loaded) return;
+
+  const type = getRaceType();
+  const recs = DATA.filter(r => r.name===name && r.type===type && !r.dnf && r.total);
+  if (!recs.length) {
+    document.getElementById('loadedInfo').style.display='block';
+    document.getElementById('loadedInfo').textContent = `"${name}"의 ${type==='full'?'FULL':'70.3'} 완주 기록이 없습니다.`;
+    document.getElementById('loadedInfo').style.color = 'var(--danger)';
+    athletePB = null;
+    return;
+  }
+
+  // Find PB
+  recs.sort((a,b) => toSec(a.total)-toSec(b.total));
+  const pb = recs[0];
+  athletePB = {
+    name: pb.name,
+    ag: pb.age_group,
+    swim: toSec(pb.swim)||0,
+    t1: toSec(pb.t1)||0,
+    bike: toSec(pb.bike)||0,
+    t2: toSec(pb.t2)||0,
+    run: toSec(pb.run)||0,
+    total: toSec(pb.total)||0,
+    race: pb.race,
+    date: pb.date,
+    rank_ag: pb.rank_ag
+  };
+
+  // Set AG
+  if (pb.age_group) {
+    document.getElementById('agSelect').value = pb.age_group;
+  }
+
+  // Set sliders to PB
+  setSegValues(athletePB.swim, athletePB.t1, athletePB.bike, athletePB.t2, athletePB.run);
+
+  document.getElementById('loadedInfo').style.display='block';
+  document.getElementById('loadedInfo').style.color = 'var(--success)';
+  document.getElementById('loadedInfo').innerHTML = `<b>${escapeHtml(pb.name)}</b>의 PB 기록을 불러왔습니다 — ${escapeHtml(pb.total)} (${escapeHtml(pb.race)})`;
+
+  updateAll();
+}
+
+function onRaceTypeChange() {
+  buildPresets();
+  setupSliderRanges();
+  athletePB = null;
+  document.getElementById('loadedInfo').style.display='none';
+  // Set default values
+  const type = getRaceType();
+  const def = type==='full' ? 46800 : 21600; // 13h or 6h default
+  distributeTime(def);
+  updateAll();
+}
+
+function buildPresets() {
+  const type = getRaceType();
+  const container = document.getElementById('presets');
+  container.innerHTML = PRESETS[type].map(p =>
+    `<button class="preset-btn" onclick="applyPreset(${p.total})" data-total="${p.total}">${p.label}</button>`
+  ).join('');
+}
+
+function setupSliderRanges() {
+  const type = getRaceType();
+  if (type==='full') {
+    document.getElementById('swimSlider').min=2400; document.getElementById('swimSlider').max=7200; document.getElementById('swimSlider').step=30;
+    document.getElementById('bikeSlider').min=14400; document.getElementById('bikeSlider').max=32400; document.getElementById('bikeSlider').step=60;
+    document.getElementById('runSlider').min=10800; document.getElementById('runSlider').max=28800; document.getElementById('runSlider').step=60;
+  } else {
+    document.getElementById('swimSlider').min=1200; document.getElementById('swimSlider').max=4200; document.getElementById('swimSlider').step=15;
+    document.getElementById('bikeSlider').min=7200; document.getElementById('bikeSlider').max=16200; document.getElementById('bikeSlider').step=30;
+    document.getElementById('runSlider').min=4800; document.getElementById('runSlider').max=14400; document.getElementById('runSlider').step=30;
+  }
+}
+
+function distributeTime(totalSec) {
+  const type = getRaceType();
+  const r = RATIO[type];
+  const swim = Math.round(totalSec * r.swim);
+  const t1 = Math.round(totalSec * r.t1);
+  const bike = Math.round(totalSec * r.bike);
+  const t2 = Math.round(totalSec * r.t2);
+  const run = totalSec - swim - t1 - bike - t2;
+  setSegValues(swim, t1, bike, t2, run);
+}
+
+function setSegValues(swim, t1, bike, t2, run) {
+  document.getElementById('swimSlider').value = swim;
+  document.getElementById('t1Slider').value = t1;
+  document.getElementById('bikeSlider').value = bike;
+  document.getElementById('t2Slider').value = t2;
+  document.getElementById('runSlider').value = run;
+  document.getElementById('swimInput').value = fmtSec(swim);
+  document.getElementById('t1Input').value = fmtMin(t1);
+  document.getElementById('bikeInput').value = fmtSec(bike);
+  document.getElementById('t2Input').value = fmtMin(t2);
+  document.getElementById('runInput').value = fmtSec(run);
+}
+
+function getSegValues() {
+  return {
+    swim: +document.getElementById('swimSlider').value,
+    t1: +document.getElementById('t1Slider').value,
+    bike: +document.getElementById('bikeSlider').value,
+    t2: +document.getElementById('t2Slider').value,
+    run: +document.getElementById('runSlider').value
+  };
+}
+
+function applyPreset(totalSec) {
+  distributeTime(totalSec);
+  // Highlight active
+  document.querySelectorAll('.preset-btn').forEach(b => b.classList.toggle('active', +b.dataset.total===totalSec));
+  updateAll();
+}
+
+function onSlider() {
+  const v = getSegValues();
+  document.getElementById('swimInput').value = fmtSec(v.swim);
+  document.getElementById('t1Input').value = fmtMin(v.t1);
+  document.getElementById('bikeInput').value = fmtSec(v.bike);
+  document.getElementById('t2Input').value = fmtMin(v.t2);
+  document.getElementById('runInput').value = fmtSec(v.run);
+  document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
+  updateAll();
+}
+
+function onSegInput(seg) {
+  const inputId = seg+'Input';
+  const sliderId = seg+'Slider';
+  const raw = document.getElementById(inputId).value.trim();
+  const sec = toSec(raw);
+  if (sec!=null && sec>0) {
+    document.getElementById(sliderId).value = sec;
+    document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
+    updateAll();
+  }
+}
+
+function updateAll() {
+  const v = getSegValues();
+  const total = v.swim + v.t1 + v.bike + v.t2 + v.run;
+  const d = getDist();
+
+  // Total display
+  document.getElementById('totalTime').textContent = fmtSec(total);
+
+  // Paces
+  document.getElementById('swimPace').textContent = paceSwim(v.swim, d.s);
+  document.getElementById('t1Pace').textContent = fmtMin(v.t1);
+  document.getElementById('bikePace').textContent = paceBike(v.bike, d.b);
+  document.getElementById('t2Pace').textContent = fmtMin(v.t2);
+  document.getElementById('runPace').textContent = paceRun(v.run, d.r);
+
+  // Budget bar
+  const bar = document.getElementById('budgetBar');
+  const pct = s => (s/total*100).toFixed(1);
+  bar.innerHTML = `
+    <div class="budget-seg" style="width:${pct(v.swim)}%;background:var(--swim)" title="수영 ${fmtSec(v.swim)} (${pct(v.swim)}%)">${+pct(v.swim)>6?'수영 '+pct(v.swim)+'%':''}</div>
+    <div class="budget-seg" style="width:${pct(v.t1)}%;background:var(--t1)"></div>
+    <div class="budget-seg" style="width:${pct(v.bike)}%;background:var(--bike)" title="사이클 ${fmtSec(v.bike)} (${pct(v.bike)}%)">${+pct(v.bike)>6?'사이클 '+pct(v.bike)+'%':''}</div>
+    <div class="budget-seg" style="width:${pct(v.t2)}%;background:var(--t2)"></div>
+    <div class="budget-seg" style="width:${pct(v.run)}%;background:var(--run)" title="런 ${fmtSec(v.run)} (${pct(v.run)}%)">${+pct(v.run)>6?'런 '+pct(v.run)+'%':''}</div>
+  `;
+
+  // PB comparison
+  updatePBCompare(v, total);
+
+  // Insights
+  updateInsights(v, total);
+
+  // Strategy
+  updateStrategy(v, total);
+}
+
+function updatePBCompare(v, total) {
+  const el = document.getElementById('pbCompare');
+  if (!athletePB) { el.style.display='none'; return; }
+  el.style.display='block';
+
+  const diff = total - athletePB.total;
+  const isImproved = diff < 0;
+  const color = isImproved ? 'var(--success)' : (diff>0 ? 'var(--danger)' : 'var(--muted)');
+  const arrow = isImproved ? '↑' : (diff>0 ? '↓' : '→');
+  const label = isImproved ? '개선' : (diff>0 ? '하락' : '동일');
+
+  // Segment diffs
+  const segDiff = (cur, pb, name) => {
+    const d = cur - pb;
+    if (d===0) return '';
+    const c = d<0 ? 'var(--success)' : 'var(--danger)';
+    return `<span style="color:${c};font-size:12px;font-weight:600;margin-left:8px">${name} ${d<0?'−':'+'}${fmtSec(Math.abs(d))}</span>`;
+  };
+
+  el.innerHTML = `<div style="border:1px solid var(--border);border-radius:var(--radius-lg);padding:16px 20px;margin:14px 0;background:var(--surface)">
+    <div style="display:flex;align-items:center;justify-content:center;gap:16px;flex-wrap:wrap">
+      <div style="text-align:center">
+        <div style="font-size:11px;color:var(--muted);font-weight:600">현재 PB</div>
+        <div style="font-size:18px;font-weight:800;color:var(--iron)">${fmtSec(athletePB.total)}</div>
+      </div>
+      <div class="pb-arrow" style="color:${color}">${arrow}</div>
+      <div style="text-align:center">
+        <div style="font-size:11px;color:var(--muted);font-weight:600">시뮬레이션</div>
+        <div style="font-size:18px;font-weight:800;color:${color}">${fmtSec(total)}</div>
+      </div>
+      <div style="text-align:center">
+        <div style="font-size:11px;color:var(--muted);font-weight:600">${label}</div>
+        <div class="pb-diff" style="color:${color}">${diff===0?'±0':((diff<0?'−':'+')+fmtSec(Math.abs(diff)))}</div>
+      </div>
+    </div>
+    <div style="text-align:center;margin-top:10px">
+      ${segDiff(v.swim, athletePB.swim, '수영')}
+      ${segDiff(v.bike, athletePB.bike, '사이클')}
+      ${segDiff(v.run, athletePB.run, '런')}
+    </div>
+  </div>`;
+}
+
+function updateInsights(v, total) {
+  const el = document.getElementById('insightArea');
+  if (!_loaded) { el.innerHTML=''; return; }
+
+  const type = getRaceType();
+  const ag = document.getElementById('agSelect').value;
+  const d = getDist();
+
+  // AG percentile
+  let agPctHtml = '';
+  if (ag) {
+    const pool = DATA.filter(x=>x.age_group===ag && x.type===type && !x.dnf && x.total);
+    if (pool.length >= 10) {
+      const sorted = pool.map(x=>toSec(x.total)).filter(x=>x).sort((a,b)=>a-b);
+      let rank = sorted.findIndex(x=>x>=total); if(rank===-1) rank=sorted.length;
+      const pct = (rank+1)/sorted.length*100;
+      const cls = pct<=10?'good':pct<=30?'':pct<=60?'warn':'bad';
+      const topN = Math.max(1, Math.round(pct/100*sorted.length));
+
+      // Podium gap
+      const podiumTime = sorted.length>=3 ? sorted[2] : sorted[0];
+      const podiumGap = total - podiumTime;
+      const top10Time = sorted[Math.min(Math.floor(sorted.length*0.1), sorted.length-1)];
+      const top10Gap = total - top10Time;
+
+      agPctHtml = `
+        <div class="insight ${cls}">
+          <div class="i-title">AG 예상 순위 · ${escapeHtml(ag)}</div>
+          <div class="i-value">상위 ${pct.toFixed(0)}%</div>
+          <div class="i-desc">총 ${sorted.length}명 중 약 ${topN}위 예상</div>
+        </div>
+        <div class="insight">
+          <div class="i-title">AG 포디움까지</div>
+          <div class="i-value" style="color:${podiumGap<=0?'var(--success)':'var(--iron)'}">
+            ${podiumGap<=0 ? '포디움 진입!' : '−'+fmtSec(podiumGap)+' 필요'}
+          </div>
+          <div class="i-desc">3위 기록: ${fmtSec(podiumTime)}</div>
+        </div>
+        <div class="insight">
+          <div class="i-title">상위 10%까지</div>
+          <div class="i-value" style="color:${top10Gap<=0?'var(--success)':'var(--iron)'}">
+            ${top10Gap<=0 ? '이미 상위 10%!' : '−'+fmtSec(top10Gap)+' 필요'}
+          </div>
+          <div class="i-desc">상위 10% 컷: ${fmtSec(top10Time)}</div>
+        </div>
+      `;
+
+      // Segment percentile
+      ['swim','bike','run'].forEach(k => {
+        const me = v[k];
+        const segSorted = pool.map(x=>toSec(x[k])).filter(x=>x).sort((a,b)=>a-b);
+        if (segSorted.length < 10) return;
+        let sRank = segSorted.findIndex(x=>x>=me); if(sRank===-1) sRank=segSorted.length;
+        const sPct = (sRank+1)/segSorted.length*100;
+        const sCls = sPct<=20?'good':sPct<=40?'':sPct<=60?'warn':'bad';
+        const names = {swim:'수영',bike:'사이클',run:'런'};
+        agPctHtml += `<div class="insight ${sCls}">
+          <div class="i-title">${names[k]} AG 퍼센타일</div>
+          <div class="i-value">상위 ${sPct.toFixed(0)}%</div>
+          <div class="i-desc">${fmtSec(me)} — AG 중간값 ${fmtSec(segSorted[Math.floor(segSorted.length/2)])}</div>
+        </div>`;
+      });
+    }
+  }
+
+  // Cutoff check
+  let cutoffHtml = '';
+  if (type==='full') {
+    const cutoff = 17*3600; // 17h
+    const swimCut = 2*3600+20*60;
+    const bikeCut = swimCut + 8*3600+10*60;
+    const warnings = [];
+    if (v.swim > swimCut) warnings.push(`수영 컷오프 초과 (2:20 제한, 현재 ${fmtSec(v.swim)})`);
+    if (v.swim+v.t1+v.bike > bikeCut) warnings.push(`사이클 컷오프 초과 (10:30 누적, 현재 ${fmtSec(v.swim+v.t1+v.bike)})`);
+    if (total > cutoff) warnings.push(`완주 제한시간 초과 (17:00:00 제한, 현재 ${fmtSec(total)})`);
+    if (warnings.length) {
+      cutoffHtml = warnings.map(w => `<div class="insight bad">
+        <div class="i-title">컷오프 경고</div>
+        <div class="i-value" style="font-size:14px">${w}</div>
+      </div>`).join('');
+    }
+  } else {
+    const cutoff = 8.5*3600;
+    if (total > cutoff) {
+      cutoffHtml = `<div class="insight bad">
+        <div class="i-title">컷오프 경고</div>
+        <div class="i-value" style="font-size:14px">완주 제한시간 초과 (8:30:00 제한, 현재 ${fmtSec(total)})</div>
+      </div>`;
+    }
+  }
+
+  // Ratio insight
+  const swimPct = v.swim/total*100;
+  const bikePct = v.bike/total*100;
+  const runPct = v.run/total*100;
+  const idealSwim = type==='full'?8.5:8;
+  const idealBike = type==='full'?50:49;
+  const idealRun = type==='full'?40:42;
+
+  let ratioAdvice = '';
+  if (bikePct > idealBike+3) ratioAdvice += '사이클 비중이 높습니다. 페이스를 낮추고 런에 체력을 아끼는 전략을 고려하세요. ';
+  if (runPct > idealRun+5) ratioAdvice += '런 비중이 매우 높습니다. 사이클에서 너무 밀려 런이 길어지는 패턴일 수 있습니다. ';
+  if (swimPct > idealSwim+3) ratioAdvice += '수영 비중이 높습니다. 오픈워터 드릴로 효율을 개선하면 큰 효과를 볼 수 있습니다. ';
+
+  let ratioHtml = '';
+  if (ratioAdvice) {
+    ratioHtml = `<div class="insight warn">
+      <div class="i-title">시간 배분 분석</div>
+      <div class="i-value" style="font-size:13px">수영 ${swimPct.toFixed(0)}% · 사이클 ${bikePct.toFixed(0)}% · 런 ${runPct.toFixed(0)}%</div>
+      <div class="i-desc">${ratioAdvice}</div>
+    </div>`;
+  }
+
+  // Improvement opportunity (if athlete loaded)
+  let improvHtml = '';
+  if (athletePB) {
+    const segs = [
+      {key:'swim', name:'수영', cur:v.swim, pb:athletePB.swim},
+      {key:'bike', name:'사이클', cur:v.bike, pb:athletePB.bike},
+      {key:'run', name:'런', cur:v.run, pb:athletePB.run}
+    ];
+    // Which segment has the most room to improve?
+    // Compare their AG percentile for each segment
+    const ag2 = document.getElementById('agSelect').value;
+    if (ag2) {
+      const pool = DATA.filter(x=>x.age_group===ag2 && x.type===type && !x.dnf && x.total);
+      if (pool.length>=10) {
+        const segAnalysis = segs.map(s => {
+          const sorted = pool.map(x=>toSec(x[s.key])).filter(x=>x).sort((a,b)=>a-b);
+          let rank = sorted.findIndex(x=>x>=s.pb); if(rank===-1) rank=sorted.length;
+          const pct = (rank+1)/sorted.length*100;
+          // Time to reach next tier (top 10%, 20%, 30%)
+          const tiers = [10,20,30,50].map(t => {
+            const idx = Math.floor(sorted.length * t/100);
+            return {tier:t, time:sorted[idx], gap:s.pb - sorted[idx]};
+          }).filter(t=>t.gap>0);
+          return {...s, pct, tiers, sorted};
+        }).sort((a,b) => b.pct - a.pct); // worst segment first
+
+        const worst = segAnalysis[0];
+        if (worst.tiers.length > 0) {
+          const nextTier = worst.tiers[0];
+          improvHtml = `<div class="insight good">
+            <div class="i-title">최대 개선 기회</div>
+            <div class="i-value">${worst.name}</div>
+            <div class="i-desc">현재 AG 상위 ${worst.pct.toFixed(0)}%로 가장 약한 구간.
+              상위 ${nextTier.tier}%까지 ${fmtSec(nextTier.gap)} 단축하면
+              전체 기록에 가장 큰 영향을 줍니다.</div>
+          </div>`;
+        }
+      }
+    }
+  }
+
+  el.innerHTML = (agPctHtml || cutoffHtml || ratioHtml || improvHtml) ?
+    `<div class="card"><div class="section-title">레이스 인사이트</div><div class="insights">${cutoffHtml}${agPctHtml}${ratioHtml}${improvHtml}</div></div>` : '';
+}
+
+function updateStrategy(v, total) {
+  const el = document.getElementById('strategyArea');
+  const d = getDist();
+  const type = getRaceType();
+
+  // Pacing strategy
+  const swimPace100m = v.swim / (d.s*10);
+  const bikeKmh = d.b / (v.bike/3600);
+  const runPaceKm = v.run / d.r;
+
+  // Negative split run suggestion
+  const runHalf1Pace = runPaceKm * 1.03; // 3% slower first half
+  const runHalf2Pace = runPaceKm * 0.97; // 3% faster second half
+
+  // Nutrition estimates
+  const calPerHr = type==='full' ? 280 : 300;
+  const bikeHrs = v.bike/3600;
+  const runHrs = v.run/3600;
+  const totalCal = Math.round((bikeHrs + runHrs) * calPerHr);
+  const gelsNeeded = Math.ceil(totalCal / 100);
+  const waterLiters = ((bikeHrs+runHrs)*0.6).toFixed(1);
+  const sodiumMg = Math.round((bikeHrs+runHrs)*500);
+
+  // HR zones (rough estimate)
+  const bikeIntensity = bikeKmh > 32 ? '높음 (Z4)' : bikeKmh > 28 ? '중상 (Z3)' : bikeKmh > 24 ? '중간 (Z2-3)' : '편안 (Z2)';
+  const runIntensity = runPaceKm < 300 ? '높음 (Z4)' : runPaceKm < 330 ? '중상 (Z3)' : runPaceKm < 390 ? '중간 (Z2-3)' : '편안 (Z2)';
+
+  // Marathon wall risk
+  let wallRisk = '';
+  if (type==='full') {
+    const bikeRunRatio = v.bike / v.run;
+    if (bikeRunRatio < 1.1) {
+      wallRisk = `<div class="strat-card" style="border-color:var(--danger);background:var(--danger-soft)">
+        <h3 style="color:var(--danger)">마라톤 월 위험</h3>
+        <div style="font-size:12px;color:var(--danger);line-height:1.6">
+          사이클 대비 런 비중이 높습니다 (사이클:런 = ${bikeRunRatio.toFixed(2)}:1).<br>
+          이상적 비율은 1.2~1.3:1. 사이클에서 과도한 노력 → 런 후반 급격한 페이스 드롭 가능성이 높습니다.<br>
+          <b>대응:</b> 사이클에서 목표 파워의 75~80%로 제한하고, 런 에너지를 비축하세요.
+        </div>
+      </div>`;
+    }
+  }
+
+  el.innerHTML = `<div class="card">
+    <div class="section-title">레이스 전략</div>
+    <div class="strat-grid">
+      <div class="strat-card">
+        <h3>구간별 페이싱</h3>
+        <div class="strat-row"><span class="k">수영 페이스</span><span class="v">${paceSwim(v.swim,d.s)}</span></div>
+        <div class="strat-row"><span class="k">사이클 속도</span><span class="v">${paceBike(v.bike,d.b)}</span></div>
+        <div class="strat-row"><span class="k">런 페이스</span><span class="v">${paceRun(v.run,d.r)}</span></div>
+        <div class="strat-row"><span class="k">사이클 강도</span><span class="v">${bikeIntensity}</span></div>
+        <div class="strat-row"><span class="k">런 강도</span><span class="v">${runIntensity}</span></div>
+      </div>
+      <div class="strat-card">
+        <h3>런 네거티브 스플릿 전략</h3>
+        <div style="font-size:12px;color:var(--muted);margin-bottom:8px;line-height:1.5">전반부를 보수적으로, 후반부에 페이스를 올리는 전략</div>
+        <div class="strat-row"><span class="k">전반 ${(d.r/2).toFixed(1)}km</span><span class="v">${Math.floor(runHalf1Pace/60)}:${String(Math.round(runHalf1Pace%60)).padStart(2,'0')}/km</span></div>
+        <div class="strat-row"><span class="k">후반 ${(d.r/2).toFixed(1)}km</span><span class="v">${Math.floor(runHalf2Pace/60)}:${String(Math.round(runHalf2Pace%60)).padStart(2,'0')}/km</span></div>
+        <div style="font-size:11px;color:var(--subtle);margin-top:6px">전·후반 차이: ${Math.round(runHalf1Pace-runHalf2Pace)}초/km</div>
+      </div>
+      <div class="strat-card">
+        <h3>예상 보급 계획</h3>
+        <div class="strat-row"><span class="k">총 레이스 시간</span><span class="v">${fmtSec(total)}</span></div>
+        <div class="strat-row"><span class="k">필요 칼로리</span><span class="v">~${totalCal} kcal</span></div>
+        <div class="strat-row"><span class="k">젤 (100kcal 기준)</span><span class="v">~${gelsNeeded}개</span></div>
+        <div class="strat-row"><span class="k">수분 섭취</span><span class="v">~${waterLiters} L</span></div>
+        <div class="strat-row"><span class="k">나트륨</span><span class="v">~${sodiumMg} mg</span></div>
+        <div style="font-size:11px;color:var(--subtle);margin-top:6px">사이클: 매 ${Math.round(bikeHrs*60/Math.ceil(bikeHrs*60/20))}분마다 보급</div>
+      </div>
+      <div class="strat-card">
+        <h3>구간별 예상 도착시각</h3>
+        <div style="font-size:11px;color:var(--muted);margin-bottom:6px">출발 시각 기준 누적 시간</div>
+        <div class="strat-row"><span class="k">수영 완료</span><span class="v">${fmtSec(v.swim)}</span></div>
+        <div class="strat-row"><span class="k">T1 완료</span><span class="v">${fmtSec(v.swim+v.t1)}</span></div>
+        <div class="strat-row"><span class="k">사이클 완료</span><span class="v">${fmtSec(v.swim+v.t1+v.bike)}</span></div>
+        <div class="strat-row"><span class="k">T2 완료</span><span class="v">${fmtSec(v.swim+v.t1+v.bike+v.t2)}</span></div>
+        <div class="strat-row" style="font-weight:700;border-top:2px solid var(--iron)"><span class="k" style="font-weight:700;color:var(--iron)">피니시</span><span class="v" style="font-size:16px;color:var(--accent)">${fmtSec(total)}</span></div>
+      </div>
+      ${wallRisk}
+    </div>
+  </div>
+
+  <div class="card" id="whatIfArea"></div>`;
+
+  updateWhatIf(v, total);
+}
+
+function updateWhatIf(v, total) {
+  const el = document.getElementById('whatIfArea');
+  if (!el) return;
+  const d = getDist();
+  const type = getRaceType();
+
+  // What-if scenarios
+  const scenarios = [];
+
+  // T1/T2 optimization
+  const idealT1 = type==='full' ? 180 : 120;
+  const idealT2 = type==='full' ? 120 : 60;
+  const tSaving = Math.max(0, v.t1-idealT1) + Math.max(0, v.t2-idealT2);
+  if (tSaving > 30) {
+    scenarios.push({
+      title: '트랜지션 최적화',
+      desc: `T1/T2를 각각 ${fmtMin(idealT1)}/${fmtMin(idealT2)}로 줄이면`,
+      saving: tSaving,
+      tip: '사전 트랜지션 동선 연습, 장비 배치 최적화'
+    });
+  }
+
+  // 5% improvement each segment
+  ['swim','bike','run'].forEach(k => {
+    const names = {swim:'수영',bike:'사이클',run:'런'};
+    const save5 = Math.round(v[k]*0.05);
+    const save10 = Math.round(v[k]*0.10);
+    scenarios.push({
+      title: `${names[k]} 5% 개선`,
+      desc: `${fmtSec(v[k])} → ${fmtSec(v[k]-save5)}`,
+      saving: save5,
+      tip: k==='swim'?'자세 교정, 사이팅 연습': k==='bike'?'FTP 향상, 에어로 포지션':'인터벌 훈련, 런 볼륨 증가'
+    });
+  });
+
+  // Sort by saving
+  scenarios.sort((a,b) => b.saving - a.saving);
+
+  el.innerHTML = `<div class="section-title">What-If 시나리오</div>
+    <div style="font-size:12px;color:var(--muted);margin-bottom:12px">각 구간을 개선하면 전체 기록에 어떤 영향을 줄까요?</div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px">
+      ${scenarios.map(s => `<div style="border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px">
+        <div style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:0.05em">${s.title}</div>
+        <div style="font-size:20px;font-weight:800;color:var(--success);margin:6px 0">−${fmtSec(s.saving)}</div>
+        <div style="font-size:11px;color:var(--text);margin-bottom:4px">${s.desc}</div>
+        <div style="font-size:20px;font-weight:800;color:var(--iron)">${fmtSec(total-s.saving)}</div>
+      </div>`).join('')}
+    </div>`;
+}
+
+async function init() {
+  await loadData();
+  setupAc();
+  buildPresets();
+  setupSliderRanges();
+  // Default: 13h for full
+  distributeTime(46800);
+  updateAll();
+
+  document.getElementById('agSelect').addEventListener('change', ()=>updateAll());
+
+  // Check URL params
+  const p = new URLSearchParams(location.search);
+  if (p.get('name')) {
+    document.getElementById('nameInput').value = p.get('name');
+    if (p.get('type')) document.getElementById('raceType').value = p.get('type');
+    onRaceTypeChange();
+    loadAthlete();
+  }
+}
+init();
+</script>
+</body>
+</html>
