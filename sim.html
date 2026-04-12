@@ -224,6 +224,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;heigh
     <button class="load-btn" onclick="loadAthlete()">불러오기</button>
   </div>
   <div id="loadedInfo" style="display:none;font-size:12px;color:var(--success);margin-top:-10px;margin-bottom:10px"></div>
+  <div id="predictArea" style="display:none"></div>
 </div>
 
 <!-- Goal presets -->
@@ -516,7 +517,182 @@ function loadAthlete() {
 
   infoEl.innerHTML = infoHtml;
 
+  updatePrediction();
   updateAll();
+}
+
+function updatePrediction() {
+  const el = document.getElementById('predictArea');
+  const type = getRaceType();
+
+  // Show prediction when: Full selected + has 70.3 PB, or 70.3 selected + has Full PB
+  const canPredict = (type === 'full' && athleteOtherPB) || (type === '70.3' && athleteOtherPB);
+  if (!canPredict || !_loaded) { el.style.display='none'; return; }
+
+  const srcType = type === 'full' ? '70.3' : 'full';
+  const srcLabel = srcType === 'full' ? 'FULL' : '70.3';
+  const tgtLabel = type === 'full' ? 'FULL' : '70.3';
+  const src = athleteOtherPB; // PB of the OTHER type
+
+  // Build conversion model from real data: athletes who did both
+  const bothAthletes = [];
+  const byName = {};
+  DATA.forEach(r => {
+    if (r.dnf || !r.total) return;
+    const t = toSec(r.total);
+    if (!t) return;
+    const key = r.name;
+    if (!byName[key]) byName[key] = { full: null, '70.3': null };
+    const cur = byName[key][r.type];
+    if (!cur || t < cur.total) {
+      byName[key][r.type] = {
+        total: t,
+        swim: toSec(r.swim)||0,
+        bike: toSec(r.bike)||0,
+        run: toSec(r.run)||0,
+        t1: toSec(r.t1)||0,
+        t2: toSec(r.t2)||0
+      };
+    }
+  });
+
+  Object.values(byName).forEach(v => {
+    if (v.full && v['70.3']) {
+      bothAthletes.push({ full: v.full, half: v['70.3'] });
+    }
+  });
+
+  if (bothAthletes.length < 20) { el.style.display='none'; return; }
+
+  // Find similar athletes (within ±15% of source PB)
+  const srcTotal = src.total;
+  const margin = 0.15;
+  const similar = bothAthletes.filter(a => {
+    const ref = srcType === '70.3' ? a.half.total : a.full.total;
+    return Math.abs(ref - srcTotal) / srcTotal <= margin;
+  });
+
+  const pool = similar.length >= 15 ? similar : bothAthletes;
+  const poolLabel = similar.length >= 15 ? `유사 기록대 ${similar.length}명` : `전체 ${bothAthletes.length}명`;
+
+  // Calculate conversion ratios from pool
+  function calcRatios(athletes) {
+    const ratios = athletes.map(a => ({
+      total: a.full.total / a.half.total,
+      swim: a.half.swim > 0 ? a.full.swim / a.half.swim : 0,
+      bike: a.half.bike > 0 ? a.full.bike / a.half.bike : 0,
+      run: a.half.run > 0 ? a.full.run / a.half.run : 0,
+      t1: a.half.t1 > 0 ? a.full.t1 / a.half.t1 : 0,
+      t2: a.half.t2 > 0 ? a.full.t2 / a.half.t2 : 0,
+    }));
+    const median = arr => { const s = [...arr].sort((a,b)=>a-b); return s[Math.floor(s.length/2)]; };
+    const valid = key => ratios.map(r=>r[key]).filter(x=>x>0);
+    return {
+      total: median(valid('total')),
+      swim: median(valid('swim')),
+      bike: median(valid('bike')),
+      run: median(valid('run')),
+      t1: median(valid('t1')),
+      t2: median(valid('t2')),
+      n: pool.length
+    };
+  }
+
+  const r = calcRatios(pool);
+
+  // Predict target from source
+  let predicted;
+  if (type === 'full') {
+    // 70.3 → Full prediction
+    predicted = {
+      swim: Math.round(src.swim * r.swim),
+      bike: Math.round(src.bike * r.bike),
+      run: Math.round(src.run * r.run),
+      t1: Math.round(src.t1 * r.t1) || 240,
+      t2: Math.round(src.t2 * r.t2) || 180,
+    };
+  } else {
+    // Full → 70.3 prediction
+    predicted = {
+      swim: Math.round(src.swim / r.swim),
+      bike: Math.round(src.bike / r.bike),
+      run: Math.round(src.run / r.run),
+      t1: Math.round(src.t1 / r.t1) || 120,
+      t2: Math.round(src.t2 / r.t2) || 60,
+    };
+  }
+  predicted.total = predicted.swim + predicted.t1 + predicted.bike + predicted.t2 + predicted.run;
+
+  // Confidence range (25th ~ 75th percentile)
+  const allRatios = pool.map(a => a.full.total / a.half.total).sort((a,b)=>a-b);
+  const q25 = allRatios[Math.floor(allRatios.length * 0.25)];
+  const q75 = allRatios[Math.floor(allRatios.length * 0.75)];
+  let rangeLow, rangeHigh;
+  if (type === 'full') {
+    rangeLow = Math.round(src.total * q25);
+    rangeHigh = Math.round(src.total * q75);
+  } else {
+    rangeLow = Math.round(src.total / q75);
+    rangeHigh = Math.round(src.total / q25);
+  }
+
+  el.style.display = 'block';
+  el.innerHTML = `<div style="border:1px solid var(--accent);border-radius:var(--radius-lg);padding:16px 20px;margin-bottom:14px;background:var(--accent-soft)">
+    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:12px">
+      <div>
+        <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:var(--accent)">
+          ${srcLabel} 기록 기반 ${tgtLabel} 예측
+        </div>
+        <div style="font-size:11px;color:var(--muted);margin-top:2px">${poolLabel} 변환 데이터 기반 (중간값 ×${r.total.toFixed(3)})</div>
+      </div>
+      <button onclick="applyPrediction(${predicted.swim},${predicted.t1},${predicted.bike},${predicted.t2},${predicted.run})" style="font-family:inherit;font-size:12px;font-weight:700;padding:8px 16px;border:none;border-radius:var(--radius);background:var(--accent);color:#fff;cursor:pointer;white-space:nowrap">이 예측으로 설정</button>
+    </div>
+    <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center">
+      <div style="text-align:center">
+        <div style="font-size:10px;color:var(--muted);font-weight:600">${srcLabel} PB</div>
+        <div style="font-size:16px;font-weight:800;color:var(--text)">${fmtSec(src.total)}</div>
+      </div>
+      <div style="font-size:20px;color:var(--accent);font-weight:800">→</div>
+      <div style="text-align:center">
+        <div style="font-size:10px;color:var(--accent);font-weight:600">${tgtLabel} 예측</div>
+        <div style="font-size:22px;font-weight:800;color:var(--accent)">${fmtSec(predicted.total)}</div>
+      </div>
+      <div style="font-size:11px;color:var(--muted);line-height:1.5;margin-left:8px">
+        예상 범위: ${fmtSec(rangeLow)} ~ ${fmtSec(rangeHigh)}
+      </div>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:8px;margin-top:12px;padding-top:12px;border-top:1px solid rgba(196,30,58,0.2)">
+      <div style="text-align:center">
+        <div style="font-size:9px;color:var(--muted);font-weight:600">수영</div>
+        <div style="font-size:13px;font-weight:700">${fmtSec(predicted.swim)}</div>
+        <div style="font-size:9px;color:var(--subtle)">×${r.swim.toFixed(2)}</div>
+      </div>
+      <div style="text-align:center">
+        <div style="font-size:9px;color:var(--muted);font-weight:600">T1</div>
+        <div style="font-size:13px;font-weight:700">${fmtMin(predicted.t1)}</div>
+      </div>
+      <div style="text-align:center">
+        <div style="font-size:9px;color:var(--muted);font-weight:600">사이클</div>
+        <div style="font-size:13px;font-weight:700">${fmtSec(predicted.bike)}</div>
+        <div style="font-size:9px;color:var(--subtle)">×${r.bike.toFixed(2)}</div>
+      </div>
+      <div style="text-align:center">
+        <div style="font-size:9px;color:var(--muted);font-weight:600">T2</div>
+        <div style="font-size:13px;font-weight:700">${fmtMin(predicted.t2)}</div>
+      </div>
+      <div style="text-align:center">
+        <div style="font-size:9px;color:var(--muted);font-weight:600">런</div>
+        <div style="font-size:13px;font-weight:700">${fmtSec(predicted.run)}</div>
+        <div style="font-size:9px;color:var(--subtle)">×${r.run.toFixed(2)}</div>
+      </div>
+    </div>
+  </div>`;
+}
+
+function applyPrediction(swim, t1, bike, t2, run) {
+  setSegValues(swim, t1, bike, t2, run);
+  updateAll();
+  document.querySelector('.seg-sliders').scrollIntoView({behavior:'smooth', block:'center'});
 }
 
 function onRaceTypeChange() {
@@ -526,6 +702,7 @@ function onRaceTypeChange() {
   athleteOtherPB = null;
   athleteAllRecs = [];
   document.getElementById('loadedInfo').style.display='none';
+  document.getElementById('predictArea').style.display='none';
   // Set default values
   const type = getRaceType();
   const def = type==='full' ? 46800 : 21600; // 13h or 6h default
