@@ -403,9 +403,9 @@ function escapeHtml(s) { return String(s||'').replace(/[&<>"']/g,m=>({'&':'&amp;
 
 function paceOf(sec, km, kind) {
   if (!sec || !km || km<=0) return '';
-  if (kind==='swim') { const p=sec/(km*10); return `${Math.floor(p/60)}:${String(Math.round(p%60)).padStart(2,'0')}/100m`; }
+  if (kind==='swim') { const p=Math.round(sec/(km*10)); return `${Math.floor(p/60)}:${String(p%60).padStart(2,'0')}/100m`; }
   if (kind==='bike') { return `${(km/(sec/3600)).toFixed(1)} km/h`; }
-  if (kind==='run')  { const p=sec/km; return `${Math.floor(p/60)}:${String(Math.round(p%60)).padStart(2,'0')}/km`; }
+  if (kind==='run')  { const p=Math.round(sec/km); return `${Math.floor(p/60)}:${String(p%60).padStart(2,'0')}/km`; }
   return '';
 }
 
@@ -896,9 +896,9 @@ const SIM_RATIO = {
 };
 
 function fmtMin(s) { if(s==null)return'-'; s=Math.round(s); return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); }
-function simPaceSwim(sec,km){if(!sec||!km)return'';const p=sec/(km*10);return Math.floor(p/60)+':'+String(Math.round(p%60)).padStart(2,'0')+'/100m';}
+function simPaceSwim(sec,km){if(!sec||!km)return'';const p=Math.round(sec/(km*10));return Math.floor(p/60)+':'+String(p%60).padStart(2,'0')+'/100m';}
 function simPaceBike(sec,km){if(!sec||!km)return'';return(km/(sec/3600)).toFixed(1)+' km/h';}
-function simPaceRun(sec,km){if(!sec||!km)return'';const p=sec/km;return Math.floor(p/60)+':'+String(Math.round(p%60)).padStart(2,'0')+'/km';}
+function simPaceRun(sec,km){if(!sec||!km)return'';const p=Math.round(sec/km);return Math.floor(p/60)+':'+String(p%60).padStart(2,'0')+'/km';}
 
 function simGetRaceType(){return document.getElementById('simRaceType').value}
 function simGetDist(){return SIM_DIST[simGetRaceType()]}
@@ -1131,8 +1131,8 @@ function simUpdateStrategy(v,total){
       <div class="strat-row"><span class="k">런 강도</span><span class="v">${runInt}</span></div></div>
     <div class="strat-card"><h3>런 네거티브 스플릿 전략</h3>
       <div style="font-size:12px;color:var(--muted);margin-bottom:8px">전반부 보수적, 후반부 페이스 업</div>
-      <div class="strat-row"><span class="k">전반 ${(d.r/2).toFixed(1)}km</span><span class="v">${Math.floor(rh1/60)}:${String(Math.round(rh1%60)).padStart(2,'0')}/km</span></div>
-      <div class="strat-row"><span class="k">후반 ${(d.r/2).toFixed(1)}km</span><span class="v">${Math.floor(rh2/60)}:${String(Math.round(rh2%60)).padStart(2,'0')}/km</span></div>
+      <div class="strat-row"><span class="k">전반 ${(d.r/2).toFixed(1)}km</span><span class="v">${Math.floor(Math.round(rh1)/60)}:${String(Math.round(rh1)%60).padStart(2,'0')}/km</span></div>
+      <div class="strat-row"><span class="k">후반 ${(d.r/2).toFixed(1)}km</span><span class="v">${Math.floor(Math.round(rh2)/60)}:${String(Math.round(rh2)%60).padStart(2,'0')}/km</span></div>
       <div style="font-size:11px;color:var(--subtle);margin-top:6px">차이: ${Math.round(rh1-rh2)}초/km</div></div>
     <div class="strat-card"><h3>예상 보급 계획</h3>
       <div class="strat-row"><span class="k">총 시간</span><span class="v">${fmtSec(total)}</span></div>
