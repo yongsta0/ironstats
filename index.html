@@ -457,6 +457,20 @@ async function ensureData() {
 }
 
 // Autocomplete
+function getAthleteInfo(name) {
+  if (!_dataLoaded || !DATA.length) return '';
+  const recs = DATA.filter(r => r.name === name);
+  if (!recs.length) return '';
+  const r = recs[0];
+  const parts = [];
+  if (r.country_name || r.country) parts.push(r.country_name || r.country);
+  if (r.city) parts.push(r.city);
+  if (r.age_group) parts.push(r.age_group);
+  const count = recs.length;
+  if (count > 1) parts.push(count + '회 출전');
+  return parts.length ? parts.join(' · ') : '';
+}
+
 function setupAc(inputId, ddId) {
   const input=document.getElementById(inputId), dd=document.getElementById(ddId);
   input.addEventListener('input',()=>{
@@ -465,7 +479,13 @@ function setupAc(inputId, ddId) {
     const ql=q.toLowerCase();
     const m=ALL_NAMES.filter(n=>n.toLowerCase().includes(ql)).slice(0,8);
     if(!m.length||(m.length===1&&m[0].toLowerCase()===ql)){dd.classList.remove('open');return}
-    dd.innerHTML=m.map(n=>`<div class="ac-item" data-val="${escapeHtml(n)}">${escapeHtml(n)}</div>`).join('');
+    dd.innerHTML=m.map(n=>{
+      const info = getAthleteInfo(n);
+      return `<div class="ac-item" data-val="${escapeHtml(n)}">
+        <div style="font-weight:600">${escapeHtml(n)}</div>
+        ${info ? `<div style="font-size:11px;color:var(--muted);margin-top:2px">${escapeHtml(info)}</div>` : ''}
+      </div>`;
+    }).join('');
     dd.classList.add('open');
   });
   dd.addEventListener('click',e=>{
@@ -857,6 +877,8 @@ async function load() {
   try {
     ALL_NAMES = await (await fetch('names.json?ts='+Date.now())).json();
   } catch(e){}
+  // 데이터를 미리 로드 (자동완성에 상세 정보 표시용)
+  ensureData();
   setupAc('q','qAc');
   document.getElementById('raceFilter').addEventListener('change', render);
   document.getElementById('agFilter').addEventListener('change', render);
@@ -933,7 +955,10 @@ async function initSim() {
     const ql=q.toLowerCase();
     const m=ALL_NAMES.filter(n=>n.toLowerCase().includes(ql)).slice(0,8);
     if(!m.length){dd.classList.remove('open');return}
-    dd.innerHTML=m.map(n=>`<div class="ac-item" data-val="${escapeHtml(n)}">${escapeHtml(n)}</div>`).join('');
+    dd.innerHTML=m.map(n=>{
+      const info=getAthleteInfo(n);
+      return `<div class="ac-item" data-val="${escapeHtml(n)}"><div style="font-weight:600">${escapeHtml(n)}</div>${info?`<div style="font-size:11px;color:var(--muted);margin-top:2px">${escapeHtml(info)}</div>`:''}</div>`;
+    }).join('');
     dd.classList.add('open');
   });
   dd.addEventListener('click',e=>{const it=e.target.closest('.ac-item');if(!it)return;input.value=it.dataset.val;dd.classList.remove('open');simLoadAthlete()});
