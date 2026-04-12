@@ -233,7 +233,6 @@ async function render() {
 
   let matches = DATA.filter(r => r.name === q);
   if (!matches.length) {
-    // 부분 매칭
     const ql = q.toLowerCase();
     matches = DATA.filter(r => r.name.toLowerCase().includes(ql));
   }
@@ -241,6 +240,36 @@ async function render() {
     profileDiv.innerHTML=''; statsDiv.innerHTML='';
     resDiv.innerHTML='<div class="empty">해당 선수의 기록이 없습니다.</div>';
     return;
+  }
+
+  // 동명이인 구분: 국가+성별 조합이 다르면 별개 선수
+  const variants = {};
+  matches.forEach(r => {
+    const key = (r.country||'?') + '_' + r.gender;
+    if (!variants[key]) variants[key] = [];
+    variants[key].push(r);
+  });
+  const variantKeys = Object.keys(variants);
+  if (variantKeys.length > 1) {
+    // 동명이인 후보 표시
+    const selKey = agF ? variantKeys.find(k => variants[k].some(r=>r.age_group===agF)) : null;
+    if (!selKey) {
+      profileDiv.innerHTML = `<div class="card">
+        <h2>동명이인 ${variantKeys.length}명 — 선수를 선택하세요</h2>
+        ${variantKeys.map(k => {
+          const recs = variants[k];
+          const r0 = recs[0];
+          const flag = r0.country ? `<img class="flag" src="${flagUrl(r0.country)}">` : '';
+          const ags = [...new Set(recs.map(r=>r.age_group))].join(', ');
+          return `<div style="display:inline-block;padding:8px 14px;margin:4px;border:1px solid var(--border);border-radius:10px;cursor:pointer;font-size:13px" onclick="document.getElementById('agFilter').value='${recs[0].age_group}';render()">
+            ${flag} ${escapeHtml(r0.country_name||r0.country)} · ${escapeHtml(r0.gender)} · ${escapeHtml(ags)} (${recs.length}건)
+          </div>`;
+        }).join('')}
+      </div>`;
+      statsDiv.innerHTML=''; resDiv.innerHTML='';
+      return;
+    }
+    matches = variants[selKey];
   }
 
   let filtered = matches;
