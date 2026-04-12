@@ -810,14 +810,62 @@ function updateStrategy(v, total) {
   const runHalf1Pace = runPaceKm * 1.03; // 3% slower first half
   const runHalf2Pace = runPaceKm * 0.97; // 3% faster second half
 
-  // Nutrition estimates
-  const calPerHr = type==='full' ? 280 : 300;
+  // --- Korean AG average data ---
+  const ag = document.getElementById('agSelect').value;
+  let krAvg = null;
+  if (ag && _loaded) {
+    const krPool = DATA.filter(x => (x.country==='KR'||x.country==='South Korea'||x.country==='KOR') && x.age_group===ag && x.type===type && !x.dnf && x.total);
+    if (krPool.length >= 5) {
+      const vals = (key) => krPool.map(x=>toSec(x[key])).filter(x=>x>0);
+      const avg = arr => arr.length ? Math.round(arr.reduce((a,b)=>a+b,0)/arr.length) : 0;
+      const med = arr => { if(!arr.length) return 0; const s=[...arr].sort((a,b)=>a-b); return s[Math.floor(s.length/2)]; };
+      const swimArr=vals('swim'), bikeArr=vals('bike'), runArr=vals('run'), totalArr=vals('total');
+      krAvg = {
+        n: krPool.length, ag: ag,
+        swim: avg(swimArr), bike: avg(bikeArr), run: avg(runArr), total: avg(totalArr),
+        swimMed: med(swimArr), bikeMed: med(bikeArr), runMed: med(runArr), totalMed: med(totalArr),
+        swimMin: Math.min(...swimArr), bikeMin: Math.min(...bikeArr), runMin: Math.min(...runArr), totalMin: Math.min(...totalArr),
+      };
+    }
+  }
+
+  // Nutrition estimates — adjusted by actual race duration vs KR AG average
+  const baseCalPerHr = type==='full' ? 280 : 300;
   const bikeHrs = v.bike/3600;
   const runHrs = v.run/3600;
+  const raceHrs = total/3600;
+
+  // Adjust cal/hr: longer race = lower avg intensity = slightly less cal/hr, but more total
+  // Shorter/faster = higher intensity = more cal/hr
+  let calPerHr = baseCalPerHr;
+  let intensityNote = '';
+  if (krAvg) {
+    const krAvgHrs = krAvg.total/3600;
+    const ratio = raceHrs / krAvgHrs;
+    if (ratio < 0.9) {
+      calPerHr = Math.round(baseCalPerHr * 1.08); // faster → higher intensity
+      intensityNote = `한국 ${ag} 평균(${fmtSec(krAvg.total)})보다 빠른 페이스 → 시간당 소모 증가`;
+    } else if (ratio > 1.1) {
+      calPerHr = Math.round(baseCalPerHr * 0.93); // slower → lower intensity but longer
+      intensityNote = `한국 ${ag} 평균(${fmtSec(krAvg.total)})보다 느린 페이스 → 장시간 지속에 맞게 조정`;
+    } else {
+      intensityNote = `한국 ${ag} 평균(${fmtSec(krAvg.total)})과 유사한 페이스`;
+    }
+  }
+
   const totalCal = Math.round((bikeHrs + runHrs) * calPerHr);
   const gelsNeeded = Math.ceil(totalCal / 100);
-  const waterLiters = ((bikeHrs+runHrs)*0.6).toFixed(1);
-  const sodiumMg = Math.round((bikeHrs+runHrs)*500);
+  const waterLiters = ((bikeHrs+runHrs)*0.6 * (raceHrs > 10 ? 1.1 : 1.0)).toFixed(1);
+  const sodiumMg = Math.round((bikeHrs+runHrs)*500 * (raceHrs > 10 ? 1.15 : 1.0));
+
+  // Bike nutrition timing
+  const bikeGels = Math.ceil(bikeHrs * calPerHr / 100);
+  const runGels = gelsNeeded - bikeGels;
+  const bikeInterval = bikeHrs > 0 ? Math.round(bikeHrs*60 / bikeGels) : 20;
+  const runInterval = runHrs > 0 && runGels > 0 ? Math.round(runHrs*60 / runGels) : 30;
+
+  // Electrolyte tabs (250mg sodium each)
+  const elecTabs = Math.ceil(sodiumMg / 250);
 
   // HR zones (rough estimate)
   const bikeIntensity = bikeKmh > 32 ? '높음 (Z4)' : bikeKmh > 28 ? '중상 (Z3)' : bikeKmh > 24 ? '중간 (Z2-3)' : '편안 (Z2)';
@@ -849,6 +897,13 @@ function updateStrategy(v, total) {
         <div class="strat-row"><span class="k">런 페이스</span><span class="v">${paceRun(v.run,d.r)}</span></div>
         <div class="strat-row"><span class="k">사이클 강도</span><span class="v">${bikeIntensity}</span></div>
         <div class="strat-row"><span class="k">런 강도</span><span class="v">${runIntensity}</span></div>
+        ${krAvg ? `<div style="margin-top:10px;padding-top:8px;border-top:1px solid var(--border-soft)">
+          <div style="font-size:11px;font-weight:700;color:var(--text);margin-bottom:6px">🇰🇷 한국 ${ag} 평균 페이스</div>
+          <div class="strat-row"><span class="k">수영</span><span class="v">${paceSwim(krAvg.swim,d.s)} <span class="trend-delta ${v.swim<=krAvg.swim?'up':'down'}">${v.swim<=krAvg.swim?'−':'+'} ${fmtSec(Math.abs(v.swim-krAvg.swim))}</span></span></div>
+          <div class="strat-row"><span class="k">사이클</span><span class="v">${paceBike(krAvg.bike,d.b)} <span class="trend-delta ${v.bike<=krAvg.bike?'up':'down'}">${v.bike<=krAvg.bike?'−':'+'} ${fmtSec(Math.abs(v.bike-krAvg.bike))}</span></span></div>
+          <div class="strat-row"><span class="k">런</span><span class="v">${paceRun(krAvg.run,d.r)} <span class="trend-delta ${v.run<=krAvg.run?'up':'down'}">${v.run<=krAvg.run?'−':'+'} ${fmtSec(Math.abs(v.run-krAvg.run))}</span></span></div>
+          <div style="font-size:10px;color:var(--subtle);margin-top:4px">표본 ${krAvg.n}명 기준</div>
+        </div>` : ''}
       </div>
       <div class="strat-card">
         <h3>런 네거티브 스플릿 전략</h3>
@@ -858,13 +913,29 @@ function updateStrategy(v, total) {
         <div style="font-size:11px;color:var(--subtle);margin-top:6px">전·후반 차이: ${Math.round(runHalf1Pace-runHalf2Pace)}초/km</div>
       </div>
       <div class="strat-card">
-        <h3>예상 보급 계획</h3>
+        <h3>맞춤 보급 계획${krAvg ? ` <span style="font-size:9px;font-weight:500;color:var(--accent);text-transform:none;letter-spacing:0">🇰🇷 ${ag} 기준</span>` : ''}</h3>
+        ${intensityNote ? `<div style="font-size:11px;color:var(--muted);margin-bottom:8px;padding:6px 10px;background:var(--bg);border-radius:6px;line-height:1.5">${intensityNote}</div>` : ''}
         <div class="strat-row"><span class="k">총 레이스 시간</span><span class="v">${fmtSec(total)}</span></div>
-        <div class="strat-row"><span class="k">필요 칼로리</span><span class="v">~${totalCal} kcal</span></div>
-        <div class="strat-row"><span class="k">젤 (100kcal 기준)</span><span class="v">~${gelsNeeded}개</span></div>
+        <div class="strat-row"><span class="k">시간당 칼로리</span><span class="v">${calPerHr} kcal/h</span></div>
+        <div class="strat-row"><span class="k">총 필요 칼로리</span><span class="v">~${totalCal} kcal</span></div>
         <div class="strat-row"><span class="k">수분 섭취</span><span class="v">~${waterLiters} L</span></div>
-        <div class="strat-row"><span class="k">나트륨</span><span class="v">~${sodiumMg} mg</span></div>
-        <div style="font-size:11px;color:var(--subtle);margin-top:6px">사이클: 매 ${Math.round(bikeHrs*60/Math.ceil(bikeHrs*60/20))}분마다 보급</div>
+        <div class="strat-row"><span class="k">나트륨</span><span class="v">~${sodiumMg} mg (~${elecTabs}정)</span></div>
+        <div style="margin-top:10px;padding-top:8px;border-top:1px solid var(--border-soft)">
+          <div style="font-size:11px;font-weight:700;color:var(--text);margin-bottom:6px">구간별 보급 타이밍</div>
+          <div class="strat-row"><span class="k">🚴 사이클</span><span class="v">젤 ${bikeGels}개 · 매 ${bikeInterval}분</span></div>
+          <div class="strat-row"><span class="k">🏃 런</span><span class="v">젤 ${runGels}개 · 매 ${runInterval}분</span></div>
+          <div style="font-size:10px;color:var(--subtle);margin-top:6px;line-height:1.5">
+            사이클: 고체식도 혼합 권장 (바, 샌드위치)<br>
+            런: 젤 + 콜라/에이드 위주로 전환
+          </div>
+        </div>
+        ${krAvg ? `<div style="margin-top:10px;padding-top:8px;border-top:1px solid var(--border-soft)">
+          <div style="font-size:11px;font-weight:700;color:var(--text);margin-bottom:6px">🇰🇷 한국 ${ag} 평균 비교</div>
+          <div class="strat-row"><span class="k">평균 레이스 시간</span><span class="v">${fmtSec(krAvg.total)} <span style="font-size:10px;color:var(--subtle)">(n=${krAvg.n})</span></span></div>
+          <div class="strat-row"><span class="k">내 기록 vs 평균</span><span class="v" style="color:${total<=krAvg.total?'var(--success)':'var(--danger)'}">${total<=krAvg.total?'−':'+'} ${fmtSec(Math.abs(total-krAvg.total))}</span></div>
+          <div class="strat-row"><span class="k">평균 기준 보급량</span><span class="v">~${Math.round((krAvg.bike/3600+krAvg.run/3600)*baseCalPerHr)} kcal</span></div>
+          <div style="font-size:10px;color:var(--subtle);margin-top:4px">${total > krAvg.total ? '평균보다 오래 뛰므로 보급을 넉넉히 준비하세요' : '평균보다 빠르므로 고강도 보급(빠른 흡수) 위주로'}</div>
+        </div>` : ''}
       </div>
       <div class="strat-card">
         <h3>구간별 예상 도착시각</h3>
