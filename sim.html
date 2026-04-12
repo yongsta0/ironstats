@@ -431,15 +431,23 @@ function loadAthlete() {
   }
 
   if (!recs.length) {
-    document.getElementById('loadedInfo').style.display='block';
-    document.getElementById('loadedInfo').style.color = 'var(--danger)';
-    let msg = `"${name}"의 ${type==='full'?'FULL':'70.3'} 완주 기록이 없습니다.`;
-    if (athleteOtherPB) {
-      msg += ` <span style="color:var(--muted)">(${otherType==='full'?'FULL':'70.3'} PB: ${fmtSec(athleteOtherPB.total)})</span>`;
-    }
-    document.getElementById('loadedInfo').innerHTML = msg;
+    const infoEl = document.getElementById('loadedInfo');
+    infoEl.style.display='block';
     athletePB = null;
     athleteAllRecs = [];
+
+    if (athleteOtherPB) {
+      // No record for this type, but has the other type → show prediction
+      infoEl.style.color = 'var(--muted)';
+      const otherLabel = otherType==='full'?'FULL':'70.3';
+      const typeLabel = type==='full'?'FULL':'70.3';
+      infoEl.innerHTML = `<b>${escapeHtml(name)}</b>의 ${typeLabel} 기록은 없지만, ${otherLabel} PB(${fmtSec(athleteOtherPB.total)})를 기반으로 예측할 수 있습니다.`;
+      updatePrediction();
+    } else {
+      infoEl.style.color = 'var(--danger)';
+      infoEl.innerHTML = `"${escapeHtml(name)}"의 완주 기록이 없습니다.`;
+      document.getElementById('predictArea').style.display='none';
+    }
     return;
   }
 
