@@ -237,6 +237,7 @@
 <div class="tabs">
   <button class="tab-btn active" onclick="switchTab('analysis')">기록 분석</button>
   <button class="tab-btn" onclick="switchTab('sim')">시뮬레이터</button>
+  <button class="tab-btn" onclick="switchTab('race')">대회 결과</button>
 </div>
 
 <!-- ===== 기록 분석 뷰 ===== -->
@@ -358,6 +359,27 @@
   <div id="simStrategyArea"></div>
 </div>
 
+<!-- ===== 대회 결과 뷰 ===== -->
+<div id="view-race" class="view">
+  <div class="hero">
+    <h1>RACE <span class="red">RESULTS</span></h1>
+    <div class="sub">대회를 선택하고 전체 결과를 확인하세요 · 배번 또는 이름으로 검색</div>
+  </div>
+
+  <div class="controls" style="grid-template-columns:1fr 1fr 1fr">
+    <select id="raceSelect" onchange="raceRender()">
+      <option value="">대회를 선택하세요</option>
+    </select>
+    <select id="raceAgFilter" onchange="raceRender()">
+      <option value="">전체 에이지그룹</option>
+    </select>
+    <input id="raceSearch" type="text" placeholder="배번 또는 이름 검색..." oninput="raceRender()" autocomplete="off">
+  </div>
+
+  <div id="raceSummary"></div>
+  <div id="raceTable"></div>
+</div>
+
 <script>
 let DATA = [];
 let ALL_NAMES = [];
@@ -403,6 +425,7 @@ async function expandCompact(compact) {
       swim:r[7], t1:r[8], bike:r[9], t2:r[10], run:r[11], total:r[12],
       type:r[13], dnf:!!r[14], rank_ag:r[15], rank_gender:r[16], country_name:countries[r[17]],
       city: cts ? (cts[r[18]]||'') : '',
+      bib: r[19]||null,
     };
   }
   return out;
@@ -842,16 +865,22 @@ async function load() {
   }
   // Check hash for tab
   if (location.hash === '#sim') switchTab('sim');
+  if (location.hash === '#race') switchTab('race');
 }
 load();
 
 // ===== Tab switching =====
 function switchTab(tab) {
-  document.querySelectorAll('.tab-btn').forEach((b,i) => b.classList.toggle('active', (i===0&&tab==='analysis')||(i===1&&tab==='sim')));
-  document.getElementById('view-analysis').classList.toggle('active', tab==='analysis');
-  document.getElementById('view-sim').classList.toggle('active', tab==='sim');
-  history.replaceState(null, '', tab==='sim' ? '#sim' : location.pathname + location.search);
+  const tabs = {analysis:0, sim:1, race:2};
+  document.querySelectorAll('.tab-btn').forEach((b,i) => b.classList.toggle('active', i===tabs[tab]));
+  ['view-analysis','view-sim','view-race'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.classList.toggle('active', id === 'view-'+tab);
+  });
+  const hash = tab==='analysis' ? '' : '#'+tab;
+  history.replaceState(null, '', hash || location.pathname + location.search);
   if (tab==='sim' && !_simInitialized) initSim();
+  if (tab==='race' && !_raceInitialized) initRace();
 }
 
 // ===== Simulator =====
@@ -1142,6 +1171,149 @@ function simUpdateWhatIf(v,total){
       <div style="font-size:11px;color:var(--text);margin-bottom:4px">${s.desc}</div>
       <div style="font-size:20px;font-weight:800;color:var(--iron)">${fmtSec(total-s.saving)}</div>
     </div>`).join('')}</div>`;
+}
+
+// ===== Race Results Tab =====
+let _raceInitialized = false;
+let _racePageSize = 50;
+let _raceCurrentPage = 0;
+
+async function initRace() {
+  if (!_dataLoaded) await ensureData();
+
+  // Build race select options
+  const races = [...new Set(DATA.map(r => r.race))];
+  const sel = document.getElementById('raceSelect');
+  sel.innerHTML = '<option value="">대회를 선택하세요</option>' +
+    races.map(r => `<option value="${escapeHtml(r)}">${escapeHtml(r)}</option>`).join('');
+
+  // Build AG filter
+  const ags = [...new Set(DATA.filter(r=>!r.dnf).map(r=>r.age_group))].sort();
+  document.getElementById('raceAgFilter').innerHTML =
+    '<option value="">전체 에이지그룹</option>' + ags.map(a=>`<option value="${a}">${a}</option>`).join('');
+
+  _raceInitialized = true;
+}
+
+function raceRender() {
+  const raceName = document.getElementById('raceSelect').value;
+  const agF = document.getElementById('raceAgFilter').value;
+  const search = document.getElementById('raceSearch').value.trim();
+  const summaryDiv = document.getElementById('raceSummary');
+  const tableDiv = document.getElementById('raceTable');
+
+  if (!raceName && !search) {
+    summaryDiv.innerHTML = '';
+    tableDiv.innerHTML = '<div class="empty">대회를 선택하거나 배번/이름을 검색하세요.</div>';
+    return;
+  }
+
+  let results = DATA;
+  if (raceName) results = results.filter(r => r.race === raceName);
+  if (agF) results = results.filter(r => r.age_group === agF);
+
+  if (search) {
+    const sq = search.toLowerCase();
+    const bibNum = parseInt(search);
+    if (!isNaN(bibNum)) {
+      results = results.filter(r => r.bib === bibNum);
+    } else {
+      results = results.filter(r => r.name.toLowerCase().includes(sq));
+    }
+  }
+
+  // Sort by rank
+  results.sort((a, b) => {
+    if (a.dnf && !b.dnf) return 1;
+    if (!a.dnf && b.dnf) return -1;
+    return (a.rank_overall || Infinity) - (b.rank_overall || Infinity);
+  });
+
+  // Summary
+  const finishers = results.filter(r => !r.dnf && r.total);
+  const dnfCount = results.filter(r => r.dnf).length;
+  const tots = finishers.map(r => toSec(r.total)).filter(v => v);
+  const bestTime = tots.length ? Math.min(...tots) : null;
+  const avgTime = tots.length ? tots.reduce((a, b) => a + b, 0) / tots.length : null;
+  const medianTime = tots.length ? tots.sort((a,b)=>a-b)[Math.floor(tots.length/2)] : null;
+
+  summaryDiv.innerHTML = `<div class="stat-grid" style="margin-bottom:14px">
+    <div class="stat-card"><div class="stat-label">참가자</div><div class="stat-value">${results.length}</div><div class="stat-sub">완주 ${finishers.length} · DNF ${dnfCount}</div></div>
+    <div class="stat-card"><div class="stat-label">1위 기록</div><div class="stat-value">${fmtSec(bestTime)}</div></div>
+    <div class="stat-card"><div class="stat-label">평균</div><div class="stat-value">${fmtSec(avgTime)}</div></div>
+    <div class="stat-card"><div class="stat-label">중간값</div><div class="stat-value">${fmtSec(medianTime)}</div></div>
+  </div>`;
+
+  if (!results.length) {
+    tableDiv.innerHTML = '<div class="empty">검색 결과가 없습니다.</div>';
+    return;
+  }
+
+  // Paginated table
+  _raceCurrentPage = 0;
+  raceRenderTable(results);
+}
+
+function raceRenderTable(results) {
+  const tableDiv = document.getElementById('raceTable');
+  const start = _raceCurrentPage * _racePageSize;
+  const page = results.slice(start, start + _racePageSize);
+  const totalPages = Math.ceil(results.length / _racePageSize);
+  const MEDAL = {1:'🥇',2:'🥈',3:'🥉'};
+
+  const getDist = (r) => r.type==='full' ? {s:3.8,b:180,r:42.2} : {s:1.9,b:90,r:21.1};
+
+  const rows = page.map(r => {
+    const d = getDist(r);
+    const medal = MEDAL[r.rank_overall] || '';
+    const topCls = r.rank_overall && r.rank_overall <= 3 ? ' top3' : '';
+    const sw = toSec(r.swim), bk = toSec(r.bike), rn = toSec(r.run);
+    const flag = r.country ? `<img class="flag" src="https://flagcdn.com/w40/${r.country.toLowerCase()}.png">` : '';
+    return `<tr class="${topCls}">
+      <td class="rank">${r.rank_overall||'-'}</td>
+      <td style="font-weight:600;font-size:12px">${r.bib||'-'}</td>
+      <td class="name">
+        ${flag}<a href="javascript:void(0)" onclick="switchTab('analysis');document.getElementById('q').value='${escapeHtml(r.name)}';render()" style="color:var(--text)">${escapeHtml(r.name)}</a>
+        <span class="sub">${escapeHtml(r.country_name||r.country)}${r.city?' · '+escapeHtml(r.city):''}</span>
+      </td>
+      <td>${escapeHtml(r.age_group)}</td>
+      <td class="r">${r.rank_ag||'-'}</td>
+      <td class="r">${escapeHtml(r.swim||'-')}<span class="pace">${paceOf(sw,d.s,'swim')}</span></td>
+      <td class="r">${escapeHtml(r.t1||'-')}</td>
+      <td class="r">${escapeHtml(r.bike||'-')}<span class="pace">${paceOf(bk,d.b,'bike')}</span></td>
+      <td class="r">${escapeHtml(r.t2||'-')}</td>
+      <td class="r">${escapeHtml(r.run||'-')}<span class="pace">${paceOf(rn,d.r,'run')}</span></td>
+      <td class="r"><b>${r.dnf?'<span style="color:var(--danger)">DNF</span>':escapeHtml(r.total||'-')}</b></td>
+    </tr>`;
+  }).join('');
+
+  // Pagination
+  let pagHtml = '';
+  if (totalPages > 1) {
+    const pages = [];
+    for (let i = 0; i < totalPages; i++) {
+      const active = i === _raceCurrentPage ? 'background:var(--accent);color:#fff;border-color:var(--accent)' : '';
+      pages.push(`<button style="font-family:inherit;font-size:12px;padding:6px 12px;border:1px solid var(--border);border-radius:6px;background:var(--surface);cursor:pointer;${active}" onclick="_raceCurrentPage=${i};raceRenderTable(_raceFilteredResults)">${i+1}</button>`);
+    }
+    pagHtml = `<div style="display:flex;justify-content:center;gap:4px;margin-top:14px;flex-wrap:wrap">${pages.join('')}</div>`;
+  }
+
+  // Store for pagination
+  window._raceFilteredResults = results;
+
+  tableDiv.innerHTML = `<div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+      <h2 style="margin:0">결과 ${start+1}~${Math.min(start+_racePageSize, results.length)} / ${results.length}명</h2>
+    </div>
+    <div class="table-wrap"><table>
+      <thead><tr>
+        <th>순위</th><th>배번</th><th>선수</th><th>AG</th><th>AG순위</th>
+        <th>수영</th><th>T1</th><th>사이클</th><th>T2</th><th>런</th><th>총기록</th>
+      </tr></thead>
+      <tbody>${rows}</tbody>
+    </table></div>
+    ${pagHtml}
+  </div>`;
 }
 </script>
 </body>
