@@ -263,44 +263,145 @@ async function render() {
   // Distances for pace
   const getDist = (r) => r.type==='full' ? {s:3.8,b:180,r:42.2} : {s:1.9,b:90,r:21.1};
 
-  // Strength: which segment ranks best (by AG rank)
+  // === 강점/약점 분석: 전체 출전 레이스의 AG 내 구간별 평균 백분위 ===
+  const segPcts = {swim:[], bike:[], run:[]};
+  allFinish.forEach(rec => {
+    const same = DATA.filter(x => x.race===rec.race && x.age_group===rec.age_group && !x.dnf && x.total);
+    if (same.length < 5) return;
+    ['swim','bike','run'].forEach(k => {
+      const me = toSec(rec[k]); if (me==null) return;
+      const sorted = same.map(x=>toSec(x[k])).filter(v=>v!=null).sort((a,b)=>a-b);
+      let rank = sorted.findIndex(v=>v>=me); if(rank===-1) rank=sorted.length;
+      segPcts[k].push((rank+1)/sorted.length*100);
+    });
+  });
+  const avgPct = arr => arr.length ? arr.reduce((a,b)=>a+b,0)/arr.length : null;
+  const sp = {swim:avgPct(segPcts.swim), bike:avgPct(segPcts.bike), run:avgPct(segPcts.run)};
+  const segsRanked = ['swim','bike','run'].filter(k=>sp[k]!=null).sort((a,b)=>sp[a]-sp[b]);
+  const SEG = {swim:'수영', bike:'사이클', run:'런'};
+  const strongest = segsRanked[0], weakest = segsRanked[segsRanked.length-1];
+
+  // 강점 바 + 인사이트 텍스트
   let strengthHtml = '';
-  if (allFinish.length > 0) {
-    const r = bestRec;
-    const same = DATA.filter(x => x.race===r.race && x.age_group===r.age_group && !x.dnf && x.total);
-    if (same.length >= 3) {
-      const pct = (val, key) => {
-        const sorted = same.map(x=>toSec(x[key])).filter(v=>v!=null).sort((a,b)=>a-b);
-        const v = toSec(r[key]);
-        if (v==null || !sorted.length) return null;
-        let rank = sorted.findIndex(x=>x>=v); if(rank===-1) rank=sorted.length;
-        return ((rank+1)/sorted.length*100);
-      };
-      const segs = [
-        {k:'swim',n:'수영',p:pct(r,'swim')},
-        {k:'bike',n:'사이클',p:pct(r,'bike')},
-        {k:'run',n:'런',p:pct(r,'run')},
-      ].filter(s=>s.p!=null).sort((a,b)=>a.p-b.p);
-      if (segs.length >= 2) {
-        strengthHtml = `<div class="pf-card">
-          <h3>구간 강점 · ${escapeHtml(r.age_group)} 내 (${same.length}명)</h3>
-          ${segs.map(s=>`<div class="compare-row"><span class="label">${s.n}</span><span class="val">상위 ${s.p.toFixed(0)}%</span></div>`).join('')}
+  if (segsRanked.length >= 2) {
+    const bar = k => {
+      const p = sp[k]; const pos = Math.max(0,Math.min(100,p));
+      return `<div style="display:flex;align-items:center;gap:10px;margin:8px 0;font-size:12px">
+        <span style="width:50px;font-weight:600">${SEG[k]}</span>
+        <div style="flex:1;background:var(--border-soft);border-radius:10px;height:6px;position:relative">
+          <div style="position:absolute;top:-4px;left:${pos}%;width:2px;height:14px;background:var(--iron);border-radius:1px"></div>
+        </div>
+        <span style="width:52px;text-align:right;color:var(--muted);font-size:11px">상위 ${p.toFixed(0)}%</span>
+      </div>`;
+    };
+    const gapPp = Math.round(sp[weakest] - sp[strongest]);
+    const insight = `<b>${SEG[strongest]}</b>이(가) 가장 강한 구간(AG 내 평균 상위 ${sp[strongest].toFixed(0)}%), ` +
+      `<b>${SEG[weakest]}</b>이(가) 상대적 약점(상위 ${sp[weakest].toFixed(0)}%) — ${gapPp}%p 격차.`;
+
+    strengthHtml = `<div class="pf-card full-width">
+      <h3>구간 강점 분석 · ${escapeHtml(athlete.age_group)} · ${allFinish.length}개 레이스 평균</h3>
+      <div style="margin-bottom:10px;font-size:13px;line-height:1.6">${insight}</div>
+      ${['swim','bike','run'].map(bar).join('')}
+    </div>`;
+  }
+
+  // === 연도별 추세 ===
+  let trendHtml = '';
+  const byYear = {};
+  allFinish.forEach(r => {
+    const yr = (r.date||'').split('/').pop() || '';
+    if (!yr) return;
+    if (!byYear[yr] || toSec(r.total) < toSec(byYear[yr].total)) byYear[yr] = r;
+  });
+  const yearEntries = Object.entries(byYear).sort((a,b) => a[0].localeCompare(b[0]));
+  if (yearEntries.length >= 2) {
+    const trendRows = yearEntries.map(([yr, r]) => {
+      const d = getDist(r);
+      return `<div class="compare-row">
+        <span class="label"><span class="type-chip ${r.type==='full'?'full':'half'}">${yr}</span> ${escapeHtml(r.race.replace(/^\d{4}\s*/,''))}</span>
+        <span class="val">${escapeHtml(r.total)}</span>
+      </div>`;
+    }).join('');
+    const first = toSec(yearEntries[0][1].total), last = toSec(yearEntries[yearEntries.length-1][1].total);
+    const diff = last - first;
+    const arrow = diff < -60 ? '↗ 개선' : (diff > 60 ? '↘ 하락' : '→ 유지');
+    trendHtml = `<div class="pf-card">
+      <h3>연도별 베스트 추이 · ${arrow} (${diff<0?'−':'+'}${fmtSec(Math.abs(diff))})</h3>
+      ${trendRows}
+    </div>`;
+  }
+
+  // === AG 전체 풀 대비 (전체 데이터에서 같은 AG + 같은 타입) ===
+  let popHtml = '';
+  if (bestRec) {
+    const samePool = DATA.filter(x => x.age_group===bestRec.age_group && x.type===bestRec.type && !x.dnf && x.total);
+    if (samePool.length >= 10) {
+      const popRow = (key, label) => {
+        const me = toSec(bestRec[key]); if (me==null) return '';
+        const sorted = samePool.map(x=>toSec(x[key])).filter(v=>v!=null).sort((a,b)=>a-b);
+        let rank = sorted.findIndex(v=>v>=me); if(rank===-1) rank=sorted.length;
+        const pct = (rank+1)/sorted.length*100;
+        return `<div style="display:flex;align-items:center;gap:8px;margin:6px 0;font-size:12px">
+          <span style="width:50px;font-weight:500">${label}</span>
+          <span style="width:60px;font-variant-numeric:tabular-nums">${fmtSec(me)}</span>
+          <div style="flex:1;background:var(--border-soft);height:8px;border-radius:4px"><div style="width:${Math.max(2,pct)}%;background:var(--accent);height:100%;border-radius:4px"></div></div>
+          <span style="width:50px;text-align:right;font-size:11px;color:var(--muted)">상위 ${pct.toFixed(0)}%</span>
         </div>`;
-      }
+      };
+      popHtml = `<div class="pf-card">
+        <h3>전체 풀 대비 · ${escapeHtml(bestRec.age_group)} · ${bestRec.type==='full'?'FULL':'70.3'} (n=${samePool.length})</h3>
+        ${popRow('swim','수영')}${popRow('bike','사이클')}${popRow('run','런')}${popRow('total','총기록')}
+      </div>`;
     }
   }
 
-  // Race comparison (Gurye vs Goseong)
+  // === 비슷한 경쟁 선수 (같은 AG+대회에서 ±3명) ===
+  let rivalsHtml = '';
+  if (bestRec && !bestRec.dnf) {
+    const sameRace = DATA.filter(x => x.race===bestRec.race && x.age_group===bestRec.age_group && !x.dnf && x.total && x.name!==athlete.name);
+    sameRace.sort((a,b) => toSec(a.total)-toSec(b.total));
+    const myTot = toSec(bestRec.total);
+    let idx = sameRace.findIndex(x => toSec(x.total) >= myTot);
+    if (idx===-1) idx = sameRace.length;
+    const above = sameRace.slice(Math.max(0,idx-3),idx);
+    const below = sameRace.slice(idx,idx+3);
+    const rivalRow = (r, cls) => {
+      const diff = toSec(r.total) - myTot;
+      return `<div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--border-soft);font-size:12px" class="${cls}">
+        <span style="flex:1;font-weight:600"><a href="?q=${encodeURIComponent(r.name)}" style="color:var(--text)">${escapeHtml(r.name)}</a>
+          <span style="font-size:10px;color:var(--subtle)">${escapeHtml(r.country||'')}</span></span>
+        <span style="font-variant-numeric:tabular-nums;font-weight:700">${escapeHtml(r.total)}</span>
+        <span style="font-size:11px;color:${diff<0?'var(--success)':'var(--danger)'};width:55px;text-align:right">${diff>=0?'+':'−'}${fmtSec(Math.abs(diff))}</span>
+      </div>`;
+    };
+    const meRow = `<div style="display:flex;align-items:center;gap:8px;padding:6px 0;background:var(--accent-soft);border-radius:6px;margin:3px 0;font-size:12px">
+      <span style="flex:1;font-weight:800">${escapeHtml(athlete.name)}</span>
+      <span style="font-variant-numeric:tabular-nums;font-weight:700">${escapeHtml(bestRec.total)}</span>
+      <span style="font-size:11px;color:var(--muted);width:55px;text-align:right">나</span>
+    </div>`;
+    if (above.length || below.length) {
+      rivalsHtml = `<div class="pf-card full-width">
+        <h3>비슷한 경쟁 선수 · ${escapeHtml(bestRec.race)} · ${escapeHtml(bestRec.age_group)}</h3>
+        ${above.map(r=>rivalRow(r,'above')).join('')}
+        ${meRow}
+        ${below.map(r=>rivalRow(r,'below')).join('')}
+      </div>`;
+    }
+  }
+
+  // === 대회별 베스트 ===
   let compareHtml = '';
   const byType = {};
   allFinish.forEach(r => { if (!byType[r.type] || toSec(r.total)<toSec(byType[r.type].total)) byType[r.type]=r; });
   if (Object.keys(byType).length > 0) {
     const rows = Object.entries(byType).map(([t,r]) => {
       const d = getDist(r);
-      return `<div class="compare-row"><span class="label"><span class="type-chip ${t==='full'?'full':'half'}">${t==='full'?'FULL':'70.3'}</span>${escapeHtml(r.race)}</span><span class="val">${escapeHtml(r.total)}</span></div>`;
+      const swimP = paceOf(toSec(r.swim),d.s,'swim'), bikeP = paceOf(toSec(r.bike),d.b,'bike'), runP = paceOf(toSec(r.run),d.r,'run');
+      return `<div class="compare-row"><span class="label"><span class="type-chip ${t==='full'?'full':'half'}">${t==='full'?'FULL':'70.3'}</span></span><span class="val">${escapeHtml(r.total)}</span></div>
+        <div style="font-size:11px;color:var(--muted);margin:-4px 0 6px;padding-left:50px">수영 ${swimP} · 사이클 ${bikeP} · 런 ${runP}</div>`;
     }).join('');
     compareHtml = `<div class="pf-card">
-      <h3>대회별 베스트</h3>
+      <h3>대회별 베스트 + 페이스</h3>
       ${rows}
     </div>`;
   }
@@ -310,20 +411,22 @@ async function render() {
       ${athlete.country ? `<img class="flag" src="${flagUrl(athlete.country)}" alt="${escapeHtml(athlete.country)}">` : ''}
       <div>
         <div style="font-size:18px;font-weight:800;color:var(--iron)">${escapeHtml(athlete.name)}</div>
-        <div style="font-size:12px;color:var(--muted)">${escapeHtml(athlete.country_name||athlete.country)} · <span class="ag-chip ${athlete.gender==='M'?'m':'f'}">${escapeHtml(athlete.age_group)}</span></div>
+        <div style="font-size:12px;color:var(--muted)">${escapeHtml(athlete.country_name||athlete.country)} · <span class="ag-chip ${athlete.gender==='M'?'m':'f'}">${escapeHtml(athlete.age_group)}</span> · 출전 ${matches.length}회 · 완주 ${allFinish.length}회</div>
       </div>
     </div>
     <div class="profile-grid">
       <div class="pf-card">
-        <h3>통산 기록</h3>
-        <div class="compare-row"><span class="label">출전</span><span class="val">${matches.length}회 (완주 ${allFinish.length})</span></div>
-        <div class="compare-row"><span class="label">베스트</span><span class="val">${fmtSec(bestTotal)}</span></div>
-        ${bestRec ? `<div class="compare-row"><span class="label">수영 베스트</span><span class="val">${fmtSec(bestSwim!==Infinity?bestSwim:null)}</span></div>
-        <div class="compare-row"><span class="label">사이클 베스트</span><span class="val">${fmtSec(bestBike!==Infinity?bestBike:null)}</span></div>
-        <div class="compare-row"><span class="label">런 베스트</span><span class="val">${fmtSec(bestRun!==Infinity?bestRun:null)}</span></div>` : ''}
+        <h3>통산 베스트</h3>
+        <div class="compare-row"><span class="label">총기록</span><span class="val" style="font-size:18px">${fmtSec(bestTotal)}</span></div>
+        <div class="compare-row"><span class="label">수영</span><span class="val">${fmtSec(bestSwim!==Infinity?bestSwim:null)}</span></div>
+        <div class="compare-row"><span class="label">사이클</span><span class="val">${fmtSec(bestBike!==Infinity?bestBike:null)}</span></div>
+        <div class="compare-row"><span class="label">런</span><span class="val">${fmtSec(bestRun!==Infinity?bestRun:null)}</span></div>
       </div>
-      ${strengthHtml}
       ${compareHtml}
+      ${trendHtml}
+      ${popHtml}
+      ${strengthHtml}
+      ${rivalsHtml}
     </div>
   </div>`;
 
