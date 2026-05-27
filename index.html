@@ -388,6 +388,7 @@
 let DATA = [];
 let ALL_NAMES = [];
 let _dataLoaded = false, _dataLoading = false;
+let _selectedVariantKey = null;
 
 function toSec(s) {
   if (!s || s==='-') return null;
@@ -475,6 +476,7 @@ function getAthleteInfo(name) {
 function setupAc(inputId, ddId) {
   const input=document.getElementById(inputId), dd=document.getElementById(ddId);
   input.addEventListener('input',()=>{
+    _selectedVariantKey = null;
     const q=input.value.trim();
     if(q.length<1){dd.classList.remove('open');dd.innerHTML='';return}
     const ql=q.toLowerCase();
@@ -491,11 +493,18 @@ function setupAc(inputId, ddId) {
   });
   dd.addEventListener('click',e=>{
     const it=e.target.closest('.ac-item');if(!it)return;
-    input.value=it.dataset.val;dd.classList.remove('open');render();
+    input.value=it.dataset.val;dd.classList.remove('open');
+    _selectedVariantKey = null;
+    render();
   });
   input.addEventListener('blur',()=>setTimeout(()=>dd.classList.remove('open'),150));
   input.addEventListener('keydown',e=>{
-    if(e.key==='Enter'){dd.classList.remove('open');render();e.preventDefault()}
+    if(e.key==='Enter'){
+      dd.classList.remove('open');
+      _selectedVariantKey = null;
+      render();
+      e.preventDefault();
+    }
   });
 }
 
@@ -505,6 +514,7 @@ const MEDAL = {1:'🥇',2:'🥈',3:'🥉'};
 
 function goBack() {
   document.getElementById('q').value='';
+  _selectedVariantKey = null;
   document.getElementById('profile').innerHTML='';
   document.getElementById('stats').innerHTML='';
   document.getElementById('result').innerHTML='';
@@ -549,8 +559,7 @@ async function render() {
   });
   const variantKeys = Object.keys(variants);
   if (variantKeys.length > 1) {
-    const selKey = agF ? variantKeys.find(k => variants[k].some(r=>r.age_group===agF)) : null;
-    if (!selKey) {
+    if (!_selectedVariantKey || !variants[_selectedVariantKey]) {
       profileDiv.innerHTML = `<div class="card">
         <h2>동명이인 ${variantKeys.length}명 — 선수를 선택하세요</h2>
         ${variantKeys.map(k => {
@@ -558,14 +567,14 @@ async function render() {
           const flag = r0.country ? `<img class="flag" src="${flagUrl(r0.country)}">` : '';
           const ags = [...new Set(recs.map(r=>r.age_group))].join(', ');
           const city = r0.city ? ` · ${escapeHtml(r0.city)}` : '';
-          return `<div style="display:inline-block;padding:8px 14px;margin:4px;border:1px solid var(--border);border-radius:10px;cursor:pointer;font-size:13px" onclick="document.getElementById('agFilter').value='${recs[0].age_group}';render()">
+          return `<div style="display:inline-block;padding:8px 14px;margin:4px;border:1px solid var(--border);border-radius:10px;cursor:pointer;font-size:13px" onclick="_selectedVariantKey='${k}';render()">
             ${flag} ${escapeHtml(r0.country_name||r0.country)}${city} · ${escapeHtml(r0.gender)} · ${escapeHtml(ags)} (${recs.length}건)
           </div>`;
         }).join('')}
       </div>`;
       statsDiv.innerHTML=''; resDiv.innerHTML=''; return;
     }
-    matches = variants[selKey];
+    matches = variants[_selectedVariantKey];
   }
 
   // 대회 필터 적용
@@ -887,6 +896,7 @@ async function load() {
   const p = new URLSearchParams(location.search);
   if (p.get('q')) {
     document.getElementById('q').value = p.get('q');
+    _selectedVariantKey = null;
     render();
   }
   // Check hash for tab
