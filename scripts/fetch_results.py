@@ -28,11 +28,13 @@ KNOWN_EVENTS = {
     "goseong_2023": {"uuid": "8b384579-d96d-4b49-bb63-6ddfcc0e8912", "type": "70.3", "date": "6/18/2023"},
     "goseong_2024": {"uuid": "34e8c66b-a3d1-45ea-ad3a-b2fa037034dd", "type": "70.3", "date": "6/16/2024"},
     "goseong_2025": {"uuid": "bb62f578-4535-4293-a1fd-95a1bad7ba46", "type": "70.3", "date": "6/15/2025"},
+    "goseong_2026": {"uuid": "f0ac4ace-2dab-4adb-8f11-bc945fa39c22", "type": "70.3", "date": "6/14/2026"},
 }
 
 def fetch_event_results(event_uuid):
     """API에서 전체 결과를 페이지네이션으로 가져옴"""
     all_results = []
+    seen_ids = set()
     skip = 0
 
     while True:
@@ -52,8 +54,19 @@ def fetch_event_results(event_uuid):
             print(f" done (0 results)")
             break
 
-        all_results.extend(results)
-        print(f" got {len(results)}")
+        new_results = []
+        for r in results:
+            r_id = r.get("wtc_resultid")
+            if r_id not in seen_ids:
+                seen_ids.add(r_id)
+                new_results.append(r)
+
+        if not new_results:
+            print(f" done (no new results)")
+            break
+
+        all_results.extend(new_results)
+        print(f" got {len(new_results)} new results (total {len(all_results)})")
 
         if len(results) < PAGE_SIZE:
             break
