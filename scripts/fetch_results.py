@@ -111,6 +111,7 @@ def parse_record(r, race_type, race_date, default_name=""):
         "age_group": ag,
         "gender": gender,
         "bib": r.get("wtc_bibnumber"),
+        "contactid": contact.get("contactid") or "",
         "swim": r.get("wtc_swimtimeformatted", ""),
         "t1": r.get("wtc_transition1timeformatted", ""),
         "bike": r.get("wtc_biketimeformatted", ""),
@@ -168,6 +169,12 @@ def build_compact(all_records):
     ci = {v: i for i, v in enumerate(countries)}
     ni = {v: i for i, v in enumerate(names)}
     cti = {v: i for i, v in enumerate(cities)}
+    # 선수 고유 ID(contactid) → 정수 인덱스 (UUID 원문은 용량 때문에 저장 안 함)
+    # contactid가 없으면 이름 기준 임시 키 사용
+    pid_map = {}
+    for r in all_records:
+        key = r["contactid"] or ("name:" + r["name"])
+        pid_map.setdefault(key, len(pid_map))
 
     compact_rows = []
     for r in all_records:
@@ -178,6 +185,7 @@ def build_compact(all_records):
             r["type"], 1 if r["dnf"] else 0, r["rank_ag"], r["rank_gender"],
             ci.get(r["country_name"], 0), cti.get(r["city"], 0),
             r["bib"],
+            pid_map[r["contactid"] or ("name:" + r["name"])],
         ])
 
     return {

@@ -431,8 +431,13 @@ async function expandCompact(compact) {
       type:r[13], dnf:!!r[14], rank_ag:r[15], rank_gender:r[16], country_name:countries[r[17]],
       city: cts ? (cts[r[18]]||'') : '',
       bib: r[19]||null,
+      pid: r[20]!=null ? r[20] : null,
     };
   }
+  // 같은 선수(pid)의 다른 대회 기록에서 도시 정보를 채움 (예: 2026 구례는 주소 누락)
+  const pidCity = {};
+  for (const o of out) if (o.pid!=null && o.city && !pidCity[o.pid]) pidCity[o.pid] = o.city;
+  for (const o of out) if (o.pid!=null && !o.city && pidCity[o.pid]) o.city = pidCity[o.pid];
   return out;
 }
 
@@ -549,11 +554,19 @@ async function render() {
     return;
   }
 
-  // 동명이인 구분: 국가+성별+도시 조합
+  // 같은 선수 ID(pid)를 가진 다른 이름 표기의 기록도 포함 (예: 'Wooey Park' / '우이 박')
+  const matchedPids = new Set(matches.filter(r=>r.pid!=null).map(r=>r.pid));
+  if (matchedPids.size) {
+    const seen = new Set(matches);
+    DATA.forEach(r => { if (r.pid!=null && matchedPids.has(r.pid) && !seen.has(r)) matches.push(r); });
+  }
+
+  // 동명이인 구분: IRONMAN 선수 고유 ID(contactid → pid) 기준
+  // (pid가 없는 예전 데이터는 국가+성별+도시 조합으로 대체)
   const variants = {};
   matches.forEach(r => {
-    const city = (r.city||'').toLowerCase().trim();
-    const key = (r.country||'?') + '_' + r.gender + '_' + city;
+    const key = r.pid!=null ? 'p' + r.pid
+      : (r.country||'?') + '_' + r.gender + '_' + (r.city||'').toLowerCase().trim();
     if (!variants[key]) variants[key] = [];
     variants[key].push(r);
   });
