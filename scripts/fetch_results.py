@@ -23,6 +23,7 @@ KNOWN_EVENTS = {
     "gurye_2023": {"uuid": "de9392dc-b470-4f63-a12c-20aeb7c1ae93", "type": "full", "date": "10/22/2023"},
     "gurye_2024": {"uuid": "7c14c361-ef3c-484b-952f-150212710101", "type": "full", "date": "9/29/2024"},
     "gurye_2025": {"uuid": "239e2810-77f5-4d66-a93c-dc59aed8c2a8", "type": "full", "date": "9/28/2025"},
+    "gurye_2026": {"uuid": "297b77b0-c4ac-41de-9bf4-a7b3daa1fff7", "type": "full", "date": "10/4/2026", "name": "2026 IRONMAN Gurye Korea"},
     "goseong_2019": {"uuid": "084d5371-feca-e811-a96a-000d3a35f53a", "type": "70.3", "date": "6/30/2019"},
     "goseong_2022": {"uuid": "a857b6f0-d139-410f-b3ff-82c2570be69b", "type": "70.3", "date": "6/19/2022"},
     "goseong_2023": {"uuid": "8b384579-d96d-4b49-bb63-6ddfcc0e8912", "type": "70.3", "date": "6/18/2023"},
@@ -77,7 +78,7 @@ def fetch_event_results(event_uuid):
     return all_results
 
 
-def parse_record(r, race_type, race_date):
+def parse_record(r, race_type, race_date, default_name=""):
     """API 레코드를 정규화된 딕셔너리로 변환"""
     contact = r.get("wtc_ContactId") or {}
     name = contact.get("fullname") or r.get("wtc_name") or ""
@@ -86,12 +87,18 @@ def parse_record(r, race_type, race_date):
         ln = contact.get("lastname", "")
         name = f"{fn} {ln}".strip()
 
-    event_name = r.get("_wtc_eventid_value_formatted", "")
+    event_name = (r.get("_wtc_eventid_value_formatted")
+                  or (r.get("wtc_EventId") or {}).get("wtc_name")
+                  or default_name)
     country_iso = r.get("countryiso2") or contact.get("address1_country", "")
     country_name = r.get("_wtc_countryrepresentingid_value_formatted", "")
     city = contact.get("address1_city", "") or ""
     ag = r.get("_wtc_agegroupid_value_formatted", "")
-    gender = "M" if contact.get("gendercode_formatted", "") == "Male" else "F"
+    gc = contact.get("gendercode_formatted", "")
+    if gc:
+        gender = "M" if gc == "Male" else "F"
+    else:
+        gender = "F" if ag.upper().startswith("F") else "M"
 
     return {
         "race": event_name,
@@ -217,7 +224,7 @@ def main():
                 continue
 
         for r in raw:
-            all_records.append(parse_record(r, info["type"], info["date"]))
+            all_records.append(parse_record(r, info["type"], info["date"], info.get("name", "")))
 
     print(f"\nTotal records: {len(all_records)}")
 
